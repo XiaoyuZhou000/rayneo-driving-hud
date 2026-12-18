@@ -1,7 +1,7 @@
 # Phase 1 Validation Report — GPS Speedometer
 
-**Status**: In progress (started 2026-12-17). Bench checks done; a partial outdoor V3 run done;
-V3 (full), V4 and V5 to run.
+**Status**: Phase 1 validation closed for now (2026-12-17) by owner decision: bench checks, V3
+(partial, accepted) and V4 (qualitative) done; V5 deferred until the full function is delivered.
 **Spec**: [../spec.md](../spec.md) | **Procedures**: [../quickstart.md](../quickstart.md) |
 **Record format**: [../data-model.md](../data-model.md) → ValidationResult
 
@@ -66,6 +66,37 @@ Analyser corrections made from this run: SC-003 skips stretches where the HUD li
 SC-002 delay counts only the first update carrying each new fix, and refresh counts only seconds
 with valid speed; battery uses only the unplugged stretch; a GNSS-lock share was added.
 
+## Owner decisions, 2026-12-17
+
+- **V3 accepted as run.** The partial outdoor run stands for V3. SC-006 was not met near buildings
+  (GPS lost lock, not the app); the owner waived the 35-minute open-sky rerun for Phase 1.
+- **V4 judged against the car's speedometer.** The owner compared the HUD with the car's
+  speedometer and found a lag of about 1–2 s, acceptable for now. No test-mode log or reference
+  video was recorded, so SC-001 (±3 km/h against a GPS reference) and SC-011 (Google Maps
+  comparison) were not measured. The car speedometer reads high by design (spec Assumptions), so
+  this is a qualitative check. Separate driver: not recorded; FR-021 requires one for on-road tests.
+- **V5 deferred.** The 60-minute battery run (SC-005, SC-007, C11) moves to after the full function
+  (navigation) is delivered.
+- Likely sources of the 1–2 s lag, for Phase 4: the GNSS chip's own filtering (about 1 s), the
+  2-second smoothing window (about 0.5–1 s when speed changes), and delivery (p95 416 ms measured).
+
+## Success criteria summary (T054)
+
+| Criterion | Result | Verdict |
+|---|---|---|
+| SC-001 accuracy ±3 km/h vs GPS reference | Owner's comparison with the car speedometer, 1–2 s lag accepted; not measured | accepted by owner, not measured |
+| SC-002 refresh and delay | 98.2% refresh; p95 416 ms (V3) | met |
+| SC-002a steadiness and response | 96.4% steady (V3); response 1–2 s by the owner's comparison | met |
+| SC-003 "--" within 3 s | 3.0 s (bench and V3) | met |
+| SC-004 0 within 3 s, session through stops | 0.5 s (V3); 5-minute stop not tested | met (short stops) |
+| SC-005 60 min persistent | Not run (part of V5) | deferred |
+| SC-006 fix rate ≥ 1 Hz background / locked | 84% / 61% near buildings (lost lock) | not met, accepted by owner |
+| SC-007 battery per hour | Not run (V5) | deferred |
+| SC-008 alert ≤ 10 s, speed back ≤ 5 s | 5–6 s (3/3); 1.3 s | met |
+| SC-009 speed on the glasses by opening the HUD | Session started by the HUD hello, no phone step | met (bench) |
+| SC-010 battery marker within 2 points | 60% vs 60% at start; 30-minute recheck not done | met (start) |
+| SC-011 HUD and Maps vs reference | Not measured | deferred |
+
 ## Findings during the bench session
 
 1. **Link server bound to IPv6.** `InetAddress.getLoopbackAddress()` returned `::1` on this phone,
@@ -86,10 +117,5 @@ with valid speed; battery uses only the unplugged stretch; a GNSS-lock share was
 
 ## Still to run
 
-- SC-010 second battery comparison after 30 minutes; SC-009 start time with a stopwatch.
-- V2 step 2 (GPS blocked outdoors).
-
-- V3 again, the full 35 minutes under open sky with a 5-minute stop (SC-004 long stop, SC-006,
-  closes C07); set the travel mode in the app first.
-- V4 passenger drive with a separate driver (SC-001, SC-002, SC-002a, SC-011).
-- V5 60-minute run off the charger (SC-005, SC-007, closes C11).
+- V5 (SC-005, SC-007, C11) after the full function is delivered.
+- Optional: quantitative V4 with a GPS reference and a separate driver (SC-001, SC-011).

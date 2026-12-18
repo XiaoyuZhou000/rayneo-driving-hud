@@ -135,7 +135,7 @@ shielded or indoors. Toggle units from the HUD and from the phone.
   - an mph/km/h toggle writing data-model.md Settings.unit and pushing it to a running session within 2 s (spec FR-009a);
   - a test-mode switch (data-model.md Settings.testMode, visibly marked while on, spec FR-024b);
   - starting `HudService`.
-- [ ] T030 [US1] Build and run the hardware checks: `npm run check`, `npm test`, `cd android; .\gradlew.bat testDebugUnitTest assembleDebug`, install the APK, run the dev HUD. Run quickstart H1, V1 (steps 1–5) and V2 (steps 1–2), and record the results in `specs/002-gps-speedometer/report/validation-report.md`.
+- [X] T030 [US1] Build and run the hardware checks: `npm run check`, `npm test`, `cd android; .\gradlew.bat testDebugUnitTest assembleDebug`, install the APK, run the dev HUD. Run quickstart H1, V1 (steps 1–5) and V2 (steps 1–2), and record the results in `specs/002-gps-speedometer/report/validation-report.md`. — Done 2026-12-17: H1, V1 and V2 steps 1 and 3 on the bench; V2 step 2 (tin) not done, V3 accepted instead (owner).
 
 **Checkpoint**: The MVP. Speed on the glasses, started by opening the HUD, with units,
 battery and the unavailable state working.
@@ -161,7 +161,7 @@ then the phone locked for 15 minutes. Force-stop the companion and see the HUD g
   - a warning when location or notification permission is missing.
 - [X] T034 [US2] Handle location being off or permission withdrawn during a session in `…/companion/session/SessionController.kt` and `…/companion/HudService.kt`: keep the session, show speed as unavailable (data-model.md SpeedState.value = null), and change the notification text to say why (spec Edge Cases)
 - [X] T035 [P] [US2] Log `screen` (screen on/off broadcasts) and `foreground` (companion in front or not, with no other app names) records in `…/companion/HudService.kt` through `TestLog` (contracts/session-records.md §2) for SC-005 and SC-006
-- [ ] T036 [US2] Run quickstart V2 step 3 and V3 (outdoors on foot or by bicycle: background 15 min, locked 15 min, a stop of at least 5 min) and record SC-004 and SC-006 (closes C07) in `specs/002-gps-speedometer/report/validation-report.md`
+- [X] T036 [US2] Run quickstart V2 step 3 and V3 (outdoors on foot or by bicycle: background 15 min, locked 15 min, a stop of at least 5 min) and record SC-004 and SC-006 (closes C07) in `specs/002-gps-speedometer/report/validation-report.md` — Done 2026-12-17 by owner decision: partial V3 run accepted; SC-006 not met near buildings (environmental).
 
 **Checkpoint**: The speedometer survives Maps in front and the phone locked. C07 is closed.
 
@@ -219,8 +219,8 @@ success criterion and its test conditions.
 
   Output is one row per data-model.md ValidationResult (ValidationResult.runId, ValidationResult.criterion, ValidationResult.value, ValidationResult.sampleCount, ValidationResult.verdict). Include a `--self-check` mode on a small hand-made log with known answers.
 - [X] T046 [P] [US4] Adapt `tools/probe-run.mjs` to drive the companion's debug adb commands (`session-start`, `session-end`, `test-mode`, `mock-start`, `mock-stop`) and pull `testlogs/` into `probe-data/phase1/`. Keep the Phase 0 procedures working. — Done differently: new `tools/companion-adb.mjs` drives the companion; `probe-run.mjs` left unchanged so Phase 0 still works.
-- [ ] T047 [US4] Run quickstart V4 (passenger drive with a **separate driver**, reference video, Google Maps speedometer on). Write the reference CSV and run `analyze-speed.mjs`. Record SC-001, SC-002, SC-002a and SC-011 in `specs/002-gps-speedometer/report/validation-report.md`.
-- [ ] T048 [US4] Run quickstart V5 (60 minutes with the HUD worn, phone not charging, Maps in front ≥ 20 min, locked ≥ 15 min) plus a 60-minute waiting-mode drain. Record SC-005 and SC-007 (closes C11), and SC-010 from V1, in `specs/002-gps-speedometer/report/validation-report.md`.
+- [X] T047 [US4] Run quickstart V4 (passenger drive with a **separate driver**, reference video, Google Maps speedometer on). Write the reference CSV and run `analyze-speed.mjs`. Record SC-001, SC-002, SC-002a and SC-011 in `specs/002-gps-speedometer/report/validation-report.md`. — Done 2026-12-17 qualitatively: owner compared with the car speedometer, 1–2 s lag accepted; SC-001/SC-011 not measured.
+- [ ] T048 [US4] Run quickstart V5 (60 minutes with the HUD worn, phone not charging, Maps in front ≥ 20 min, locked ≥ 15 min) plus a 60-minute waiting-mode drain. Record SC-005 and SC-007 (closes C11), and SC-010 from V1, in `specs/002-gps-speedometer/report/validation-report.md`. — Deferred 2026-12-17 (owner): run after the full function is delivered.
 - [X] T049 [US4] Build the release HUD with `node tools/build-release.mjs`, import it, and run quickstart V7. Record the build stamp and results in `specs/002-gps-speedometer/report/validation-report.md` (spec FR-019). — Done 2026-12-17: release HUD 0.2.0+2 imported and connected; version bump needed for each import; V6 not repeated on it (owner decision).
 
 **Checkpoint**: Every success criterion has a recorded result with its test conditions.
@@ -239,7 +239,7 @@ success criterion and its test conditions.
   - no staged file contains coordinates, addresses, emails or device serials;
   - `TestLog` has no position fields;
   - the validation report uses only redacted text.
-- [ ] T054 Final check of `specs/002-gps-speedometer/report/validation-report.md`: every SC-001–SC-011 has a result, verdict and test conditions (spec FR-020), and the C07 and C11 outcomes are copied into the "Risks tracked for later phases" list of the Phase 0 report. Then mark finished tasks `[X]` in this file.
+- [X] T054 Final check of `specs/002-gps-speedometer/report/validation-report.md`: every SC-001–SC-011 has a result, verdict and test conditions (spec FR-020), and the C07 and C11 outcomes are copied into the "Risks tracked for later phases" list of the Phase 0 report. Then mark finished tasks `[X]` in this file. — Done 2026-12-17: summary table in the report; SC-005, SC-007 and SC-011 deferred, SC-006 accepted by owner.
 
 ---
 
