@@ -26,11 +26,13 @@ Never test while driving. On-road tests need a separate person driving.
     - a mode machine (Standby, Basic, Navigation);
     - a notification listener that reads Google Maps' route notification. Only numbers, times and
       the exit number are kept; the text is never stored;
-    - a maneuver icon table in `android/app/src/main/assets/maneuver-icons.json`. To extend it,
-      run a simulated drive in test mode, read the maneuver off the phone screen for each unknown
-      icon, and add `hash → id` (Phase 2 quickstart V8).
-- `tools/`: `analyze-speed.mjs` (Phase 1 metrics from test logs), `companion-adb.mjs` (drive the
-  companion's debug adb commands), `build-release.mjs` (release HUD build), and the Phase 0 tools
+    - a maneuver icon table in `android/app/src/main/assets/maneuver-icons.json`. In test mode
+      the companion saves every unknown icon as a picture (a plain arrow). After a drive,
+      `node tools/companion-adb.mjs pull` copies them to `probe-data/icons-new/`,
+      `node tools/icons.mjs list` shows them, and `node tools/icons.mjs add <hash> <id>` labels one
+      after you have looked at it (Phase 2 quickstart V8). Until then the HUD shows a neutral marker.
+- `tools/`: `analyze-speed.mjs` (Phase 1 and 2 metrics from test logs), `companion-adb.mjs` (drive the
+  companion's debug adb commands), `icons.mjs` (label new maneuver icons), `build-release.mjs` (release HUD build), and the Phase 0 tools
   `probe-run.mjs` and `analyze-probe.mjs`.
 - `android-probe/`: the Phase 0 probe, kept as the record of Phase 0.
 - `specs/`: spec-kit documents. Phase 0 feasibility report:

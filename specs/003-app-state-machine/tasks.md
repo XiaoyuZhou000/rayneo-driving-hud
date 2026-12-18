@@ -177,7 +177,7 @@ for 5 s at the end.
 
   Extend `--self-check` with fixtures for each (SC-001, SC-002, SC-008).
 - [ ] T039 [US4] Run quickstart V6 (30-minute no-unwanted-transition session) and V7 (privacy audit of all Phase 2 logs). Record SC-004 and SC-008.
-- [ ] T040 [US4] Run quickstart V8: simulated drives that add maneuvers to `android/app/src/main/assets/maneuver-icons.json`, confirmed on the phone screen. Record the table growth and SC-010.
+- [ ] T040 [US4] (Owner 2026-12-18: on real drives; `tools/icons.mjs` added) Run quickstart V8: simulated drives that add maneuvers to `android/app/src/main/assets/maneuver-icons.json`, confirmed on the phone screen. Record the table growth and SC-010.
 - [ ] T041 [US4] Run quickstart V9 (direction outdoors, on foot or with a separate driver) and record SC-005
 
 ---

@@ -105,10 +105,21 @@ Search every Phase 2 test log, and the HUD state messages captured in it:
 
 ### V8 — Extend the maneuver table (R3)
 
-Simulated drives on routes built to include slight and sharp turns, a U-turn, a left exit, keep
-left/right and other roundabout exits. For each `icon known:false` in the log, read the maneuver
-off the phone screen at that moment and add `hash → id` to `assets/maneuver-icons.json`. Rerun to
-confirm the arrow appears.
+Owner decision (2026-12-18): learn the missing maneuvers on real drives instead of building route
+files. Keep test mode on during passenger drives; each unknown icon is saved as a picture (no text,
+no location). After a drive:
+
+```powershell
+node tools/companion-adb.mjs pull
+node tools/icons.mjs list
+node tools/icons.mjs add <hash> <id>
+```
+
+Look at each picture (and, if you can, the maneuver on the phone at that time, matched by the
+`icon known:false` time in the log) before labelling it; when unsure, leave it out, since the HUD
+then shows the neutral marker rather than a wrong arrow. Rebuild and install the companion, and
+confirm the arrow on the next drive. Still missing after Phase 2 bench drives: slight and sharp
+turns, U-turns, keep left/right, left exits, other roundabout exits.
 
 ### V9 — Direction outdoors (SC-005)
 

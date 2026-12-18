@@ -22,6 +22,7 @@ const PKG = 'dev.googlemaphud.companion'
 const ACTIVITY = `${PKG}/.debug.AdbControlActivity`
 const LOG_DIR = `/sdcard/Android/data/${PKG}/files/testlogs`
 const OUT_DIR = 'probe-data/phase1'
+const ICON_OUT = 'probe-data/icons-new'
 
 function adb(args, { quiet = false } = {}) {
   const r = spawnSync('adb', args, { encoding: 'utf8', env: { ...process.env, MSYS_NO_PATHCONV: '1' } })
@@ -49,7 +50,11 @@ function pull() {
   mkdirSync(OUT_DIR, { recursive: true })
   const files = adb(['shell', 'ls', LOG_DIR], { quiet: true }).split(/\s+/).filter((f) => f.endsWith('.jsonl'))
   for (const f of files) adb(['pull', `${LOG_DIR}/${f}`, `${OUT_DIR}/${f}`], { quiet: true })
-  return `pulled ${files.length} log(s) into ${OUT_DIR}/ (git-ignored)`
+  // Unknown maneuver icons saved in test mode (plain arrows; label them with tools/icons.mjs).
+  mkdirSync(ICON_OUT, { recursive: true })
+  const icons = adb(['shell', 'ls', `${LOG_DIR}/icons`], { quiet: true }).split(/\s+/).filter((f) => /^[0-9a-f]{64}\.png$/.test(f))
+  for (const f of icons) adb(['pull', `${LOG_DIR}/icons/${f}`, `${ICON_OUT}/${f}`], { quiet: true })
+  return `pulled ${files.length} log(s) into ${OUT_DIR}/ and ${icons.length} unknown icon(s) into ${ICON_OUT}/ (git-ignored)`
 }
 
 const [cmd, ...rest] = process.argv.slice(2)

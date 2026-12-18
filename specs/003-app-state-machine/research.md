@@ -69,9 +69,13 @@ HarmonyOS freezer, glasses input, deploy rules) and constitution 2.0.0.
   An unknown hash gives `unknown`, which the HUD draws as the neutral marker (FR-010a). In test
   mode the unknown icon's PNG is saved for extending the table. These are plain arrows with no
   personal data.
-- **Extending the table**: bench simulated drives on routes built to include slight and sharp turns,
-  U-turns, left exits, keep left/right and other roundabout exits. Each new hash is added with the
-  maneuver read from the phone screen at that moment (the Phase 0 method).
+- **Extending the table**: owner decision 2026-12-18: on real passenger drives in test mode. Each
+  saved unknown icon is labelled after looking at it (`tools/icons.mjs`), instead of building route
+  files for bench drives.
+- **Rejected 2026-12-18 — shape matching against Material Symbols**: an offline check (validation
+  report, V8) named only 6 of the 10 known Maps icons correctly. Maps' exit icon matched Material's
+  `turn_right` better than the real turn did, so no threshold avoids wrong arrows. The two icon
+  families are different designs, and downloaded files can never give Maps' exact fingerprints.
 - **Rationale**: Phase 0 found each maneuver's icon byte-identical every time. A table is the
   simplest reliable method, with no OCR or ML.
 - **Risk**: a Maps update that redraws icons makes them all `unknown` (neutral marker, never a wrong
