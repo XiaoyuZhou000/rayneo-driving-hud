@@ -706,6 +706,8 @@ _High and Medium–High findings that don't block Phase 1 (spec FR-013c)._
     The driver has to reopen the rapp on the phone.
   - Accepted by decision (2026-12-16, 2026-12-17). Phase 1 should detect the drop and tell the
     driver (on the phone) that the HUD needs reopening.
+  - **Phase 1 update (2026-12-17):** done. The companion alerts 5–6 s after a drop (3/3), and speed
+    is back 1.3 s after reopening ([Phase 1 validation report](../../002-gps-speedometer/report/validation-report.md)).
 - **Store-installed build not tested** (C03). Loopback worked in a self-signed release build
   imported with developer mode on. The SDK only promises loopback for debug builds. Recheck with
   the store-installed package and developer mode off at submission.
@@ -722,9 +724,18 @@ _High and Medium–High findings that don't block Phase 1 (spec FR-013c)._
 - **"GPS" fixes without satellites** (C07, High). Indoors, HarmonyOS reports assisted fixes on the
   GPS provider with speed 0 and `hasSpeed` set. Speed must be gated on the satellite count or the
   accuracy. Real GNSS rate is unmeasured (outdoor test on hold).
+  - **Phase 1 update (2026-12-17, C07):** gated on ≥ 4 satellites and ≤ 25 m accuracy; indoors the HUD
+    shows `--`, never 0. Outdoors: first fix under 1 s, about 1 Hz, median 47 satellites, 4.7 m.
+    Near buildings the chip lost lock for up to 63 s (satellites visible, none used), screen on or
+    off. Accepted by the owner for Phase 1.
 - **Locked phone on battery** (C08, High). 15 minutes locked worked on USB power, with the battery
   reported unplugged. Recheck on real battery with C11, in a later phase.
+  - **Phase 1 update (2026-12-17):** outdoors, unplugged and locked, the companion kept updating the
+    HUD. HarmonyOS froze it only when it had no location permission and default launch settings;
+    with location "all the time" and the launch settings allowed, it ran in both modes.
 - **Battery drain unknown** (C11, Medium–High). All runs so far were on USB power.
+  - **Phase 1 update (2026-12-17):** still open. The 60-minute battery run (V5) is deferred until the
+    full function (navigation) is delivered (owner decision).
 
 ## Constitution conflicts
 

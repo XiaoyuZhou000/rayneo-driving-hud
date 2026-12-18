@@ -11,7 +11,8 @@
     "check": "rapp check",
     "build": "rapp build",
     "build:release": "rapp build --mode release",
-    "dev": "rapp dev"
+    "dev": "rapp dev",
+    "test": "node --test tests/rapp/"
   },
   "devDependencies": {
     "@rayneo/rapp-pack": "1.0.0"

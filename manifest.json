@@ -1,10 +1,10 @@
 {
   "package": "dev.googlemaphud.rayneoio",
-  "version": "0.1.0+1",
+  "version": "0.2.0+2",
   "name": "@string/app_name",
   "lang": "system",
   "icon": "res/app_icon.svg",
   "scenes": {"glasses": "always"},
-  "permissions": ["network", "location"],
+  "permissions": ["network"],
   "networkHosts": ["127.0.0.1"]
 }

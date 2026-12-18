@@ -1,33 +1,53 @@
 # Google Map HUD for RayNeo iO
 
-TypeScript rapp project built with the official RayNeo iO SDK (`@rayneo/rapp-pack` 1.0.0). It currently runs the **Phase 0 feasibility probe**; the navigation HUD itself has not been implemented yet.
+A driving HUD for RayNeo iO glasses, built with the official RayNeo iO SDK (`@rayneo/rapp-pack`
+1.0.0) and an Android companion app. **Phase 1 (GPS speedometer)** is in progress: the glasses show
+the current GPS speed from the phone. Navigation data comes in a later phase.
 
-## Phase 0 probes
+Never test while driving. On-road tests need a separate person driving.
 
-- `src/probe/`: glasses probe (fixed HUD, live test value, visibility logging, link client).
-- `android-probe/`: throwaway Android probe (link servers, notification capture, GPS, battery).
-- `tools/analyze-probe.mjs`: turns probe logs into report tables (`--self-check` verifies it).
-- `tools/probe-run.mjs`: runs one probe run unattended over adb. It fills in the phone-side
-  conditions, starts the run, applies scheduled interruptions, stops it, pulls the log and prints
-  the analysis. Options are in the file header. It controls the probe through
-  `AdbControlActivity`, which only callers holding `DUMP` (the adb shell) can reach.
+## Layout
 
-How to run the tests: [specs/001-phase0-feasibility/quickstart.md](specs/001-phase0-feasibility/quickstart.md).
-Raw logs go to the git-ignored `probe-data/` folder. Never run a test while driving.
+- `src/hud/`: the HUD rapp (TypeScript). `SpeedHudScene.ts` draws speed, unit, "--" when
+  unavailable, the phone battery and SIM/TEST markers. `hudLink.ts` connects to the phone on
+  `ws://127.0.0.1:8765/hud`. `hudState.ts` is the pure display logic, tested with `node --test`.
+- `android/`: the companion app (Kotlin, `dev.googlemaphud.companion`). A foreground service waits
+  for the HUD; opening the HUD starts a session. It reads native GPS (no Google Play Services),
+  checks and smooths the speed, sends it to the HUD at 1–2 Hz, alerts when the HUD disconnects, and
+  keeps a short summary per session. Unit (mph/km/h) and test mode are set in the app.
+- `tools/`: `analyze-speed.mjs` (Phase 1 metrics from test logs), `companion-adb.mjs` (drive the
+  companion's debug adb commands), `build-release.mjs` (release HUD build), and the Phase 0 tools
+  `probe-run.mjs` and `analyze-probe.mjs`.
+- `android-probe/`: the Phase 0 probe, kept as the record of Phase 0.
+- `specs/`: spec-kit documents. Phase 0 feasibility report:
+  [specs/001-phase0-feasibility/report/feasibility-report.md](specs/001-phase0-feasibility/report/feasibility-report.md).
+  Phase 1: [specs/002-gps-speedometer/](specs/002-gps-speedometer/).
 
-## Develop
+## Build and test
 
-Requires Node.js 22.18+ or 24.11+ and the RayNeo AI app with developer mode enabled.
+Requires Node.js 22.18+ or 24.11+, JDK 17 and the Android SDK, and the RayNeo AI app with
+developer mode enabled.
 
 ```powershell
 npm install
 npm run check
+npm test
 npm run build
-npm run dev
 ```
 
-`npm run build` writes a development-signed `.rpk` to `build/`. For live preview, pair the RayNeo AI app with an iO device or simulator, then connect it to the dev server shown by `npm run dev`.
+```powershell
+cd android; .\gradlew.bat testDebugUnitTest assembleDebug
+```
 
-The current app ID is `dev.googlemaphud.rayneoio`. Choose an ID owned by your team before publishing.
+Install `android/app/build/outputs/apk/debug/app-debug.apk`, open **HUD Companion**, and allow
+location "all the time". Run the HUD with `npm run dev -- --network` and pair it in the RayNeo AI
+app (DevTool). The Host refuses hot updates pushed over a running HUD, so deploy changes with
+`rapp stop`, `rapp push` and `rapp restart` (see the Phase 1 quickstart).
 
-See the [official RayNeo iO development guide](https://open.rayneo.com/portal/guide/index.html) for device setup and packaging.
+Hardware validation procedures:
+[specs/002-gps-speedometer/quickstart.md](specs/002-gps-speedometer/quickstart.md). Test logs go
+to the git-ignored `probe-data/` folder and never contain coordinates.
+
+The HUD's app ID is `dev.googlemaphud.rayneoio` (release builds `dev.googlemaphud.rayneoio.release`).
+See the [official RayNeo iO development guide](https://open.rayneo.com/portal/guide/index.html) for
+device setup and packaging.

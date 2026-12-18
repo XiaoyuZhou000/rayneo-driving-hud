@@ -1,7 +1,7 @@
 import { appContext } from "rapp";
-import { HudProbeScene } from "./probe/HudProbeScene";
+import { SpeedHudScene } from "./hud/SpeedHudScene";
 
-/** Phase 0 feasibility probe (specs/001-phase0-feasibility). Replaces the SDK sample scene. */
+/** Phase 1 GPS speedometer HUD (specs/002-gps-speedometer). Replaces the Phase 0 probe scene. */
 export function main(argv: string[]) {
-    return appContext.runScene(HudProbeScene, { on: 'glasses' })
+    return appContext.runScene(SpeedHudScene, { on: 'glasses' })
 }

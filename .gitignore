@@ -17,3 +17,12 @@ android-probe/**/build/
 android-probe/local.properties
 android-probe/*.iml
 android-probe/app/*.iml
+
+# Phase 1 companion app
+android/.gradle/
+android/**/build/
+android/local.properties
+android/keystore.properties
+android/*.jks
+android/*.iml
+android/app/*.iml
