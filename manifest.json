@@ -5,6 +5,6 @@
   "lang": "system",
   "icon": "res/app_icon.svg",
   "scenes": {"glasses": "always"},
-  "permissions": ["network", "location"],
+  "permissions": ["network"],
   "networkHosts": ["127.0.0.1"]
 }
