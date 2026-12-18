@@ -127,6 +127,10 @@ HarmonyOS freezer, glasses input, deploy rules) and constitution 2.0.0.
     up for 19 s until the driver exited. So an arrive or destination icon with ≤ 100 m left and no
     update for 5 s also counts as arrival; the frozen notification is ignored afterwards, and a new
     update resumes the route (for example after waiting at a light just short of the destination).
+    V3 (run 20261218-012329, 7 km/h) showed that Maps reposts only when the shown distance changes,
+    so it is silent for 5 s while crawling; the rule now also needs the car stopped for 5 s. The
+    same run showed Maps posting "0 m left" for an instant at route starts and reroutes; a drop to
+    0 from over 200 m is ignored.
   - **Flicker**: view changes inside 500 ms of each other are merged, and the latest wins (FR-009).
 - **Relation to Phase 1 sessions**: a Phase 1 "session" becomes the time with location on (CRUISING
   or NAVIGATING). Session summaries and test logs keep that meaning. Phase 1's "end session"

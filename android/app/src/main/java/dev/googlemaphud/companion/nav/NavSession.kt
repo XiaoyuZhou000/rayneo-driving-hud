@@ -51,6 +51,10 @@ class NavSession {
             parsed.leftMetres?.let { lastLeftMetres = it }
             return NavEvent.START
         }
+        // Maps briefly posts "0 m left" while a route starts or reroutes (1100 m → 0 → 1100 m in the
+        // same second, V3 run 20261218-012329); taken at face value it would count as arrival.
+        val prevLeft = lastLeftMetres
+        if (active && parsed.leftMetres == 0.0 && prevLeft != null && prevLeft > LEFT_JUMP_M) return NavEvent.IGNORED
         val event = if (active) NavEvent.UPDATE else NavEvent.START
         if (!active) {
             active = true
@@ -69,14 +73,20 @@ class NavSession {
     /**
      * Arrival while the notification stays up (spec FR-006a): at the destination Google Maps shows
      * its arrival screen and stops updating the notification, sometimes ~90 m out, until the driver
-     * exits. An arrive or destination icon, at most [FROZEN_ARRIVAL_WITHIN_M] left and no update
-     * for [FROZEN_ARRIVAL_SILENCE_MS] count as arrived; the frozen notification is then ignored.
+     * exits. An arrive or destination icon, at most [FROZEN_ARRIVAL_WITHIN_M] left, no update for
+     * [FROZEN_ARRIVAL_SILENCE_MS] **and** the car stopped for as long count as arrived; the frozen
+     * notification is then ignored. The standstill condition matters: Maps only reposts when the
+     * shown distance changes, so at a crawl (7 km/h, 10 m steps) it is silent for 5 s while still
+     * approaching (V3 run 20261218-012329 flapped Arrived/Navigation 7 times without it).
+     *
+     * @param stoppedMs how long the phone's GPS has shown no movement (see HudService).
      */
-    fun tick(now: Long): NavEnd? {
+    fun tick(now: Long, stoppedMs: Long): NavEnd? {
         if (!active || heldArrived) return null
         val last = lastUpdateMonoMs ?: return null
         val left = lastLeftMetres ?: return null
-        if (lastAction !in ARRIVE || left > FROZEN_ARRIVAL_WITHIN_M || now - last < FROZEN_ARRIVAL_SILENCE_MS) return null
+        if (lastAction !in ARRIVE || left > FROZEN_ARRIVAL_WITHIN_M) return null
+        if (now - last < FROZEN_ARRIVAL_SILENCE_MS || stoppedMs < FROZEN_ARRIVAL_SILENCE_MS) return null
         heldArrived = true
         frozenItems = items
         items = null
@@ -109,5 +119,7 @@ class NavSession {
         /** Owner decision 2026-12-18: 100 m (Maps froze at 90 m in run 20261218-004323). */
         const val FROZEN_ARRIVAL_WITHIN_M = 100.0
         const val FROZEN_ARRIVAL_SILENCE_MS = 5_000L
+        /** A drop to 0 m left from more than this is a Maps glitch, not an arrival. */
+        const val LEFT_JUMP_M = 200.0
     }
 }

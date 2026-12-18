@@ -39,7 +39,9 @@
 - Q: (owner, after V2) Google Maps kept a frozen notification up at the destination, so the HUD
   missed the arrival. Add arrival while the notification stays up? → A: Yes: an arrive or
   destination icon, at most 100 m left, and no Maps update for 5 s (FR-006a). The owner first asked
-  for 50 m and chose 100 m after seeing that Maps froze at 90 m in the test run.
+  for 50 m and chose 100 m after seeing that Maps froze at 90 m in the test run. After V3 (a 7 km/h
+  drive flapped between Arrived and Navigation) the rule also requires the car stopped for 5 s,
+  and Maps' transient "0 m left" posts are ignored.
 - Q: (owner) Can the speed stay in mph while distances are metric? → A: Add a Units section to the
   phone app with a unit choice for every HUD item that has one: speed, distance to the next action,
   distance left (FR-010b).
@@ -221,9 +223,11 @@ drives where needed and record results in the Phase 2 validation report.
   2 seconds. If arrival can't be told apart from a stop, the HUD returns to the Basic view directly.
   Arrival is recognised when the route notification goes away after an arrive or destination icon
   or with at most 50 m left, **and also** while the notification stays up: an arrive or destination
-  icon, at most 100 m left and no Maps update for 5 seconds (Maps shows its arrival screen and stops
-  updating until the driver exits). The frozen notification is then ignored; a new Maps update
-  brings the Navigation view back.
+  icon, at most 100 m left, no Maps update for 5 seconds and the car stopped for 5 seconds (Maps
+  shows its arrival screen and stops updating until the driver exits; at a crawl it is also silent
+  for 5 s while still approaching). The frozen notification is then ignored; a new Maps update
+  brings the Navigation view back. A sudden drop to 0 m left from more than 200 m is a Maps glitch
+  during a route start or reroute and MUST NOT count as arrival.
 - **FR-007**: The direction MUST come from the GPS direction of travel, only from valid fixes while
   moving above a minimum speed; while stopped the last direction is kept; without valid GPS it is
   "--". It MUST NOT be inferred from positions or from a magnetic sensor in Phase 2 (§3.4).

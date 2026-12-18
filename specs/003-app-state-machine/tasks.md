@@ -192,6 +192,7 @@ for 5 s at the end.
 
 - [X] T045 [US2] Arrival while Maps keeps a frozen notification up (spec FR-006a; data-model.md NavSession.heldArrived): `NavSession.tick()` (arrive or destination icon, ≤ 100 m left, no update for 5 s), ignored reposts, resume on new items, quiet removal; `HudService` checks it every tick and logs `nav` `end` with `frozen: true`; tests in `NavSessionTest`
 - [X] T046 [US1] Units section in the phone app (spec FR-010b; data-model.md Settings.nextUnit, Settings.leftUnit): `core/DistanceUnit.kt`, `Settings`, `DistanceFormat` by distance unit, `MainActivity` per-item choices, `HudService.ACTION_UNITS_CHANGED`, debug `distance-unit` command in `tools/companion-adb.mjs`, units in run-start conditions; tests in `DistanceFormatTest`
+- [X] T048 [US2] After V3: frozen arrival also needs the car stopped 5 s (`NavSession.tick(now, stoppedMs)`, `HudService.lastMovingMono`), and Maps' transient 0 m posts from > 200 m are ignored; tests in `NavSessionTest`
 - [X] T047 [US2] Rerun quickstart V4 step 1 with the frozen-notification rule on a simulated drive and record it in `specs/003-app-state-machine/report/validation-report.md`
 
 ---

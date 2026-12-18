@@ -87,10 +87,13 @@ class HudService : Service() {
         }
     }
 
+    /** Last fix showing movement; with no fixes (location off) the car counts as stopped. */
+    @Volatile private var lastMovingMono = 0L
+
     /** Arrival while Maps keeps a frozen notification up (spec FR-006a; [NavSession.tick]). */
     private fun checkFrozenArrival() {
         val now = clock.monoMs()
-        val end = navSession.tick(now) ?: return
+        val end = navSession.tick(now, stoppedMs = now - lastMovingMono) ?: return
         controller.recordExtra("nav", mapOf("event" to "end", "arrived" to end.arrived, "frozen" to true, "postMono" to now))
         controller.onNavEnd(end.arrived)
         startInForeground(controller.running)
@@ -149,6 +152,7 @@ class HudService : Service() {
             context = this,
             clock = clock,
             onFix = {
+                if ((it.speedMps ?: 0.0) >= MOVING_MPS) lastMovingMono = clock.monoMs()
                 controller.onFix(it)
                 scheduleExpiryCheck()
             },
@@ -321,6 +325,8 @@ class HudService : Service() {
         private const val CHANNEL_SERVICE = "service"
         private const val NOTIF_SERVICE = 1
         private const val TICK_MS = 250L
+        /** Below this GPS speed the car counts as stopped for the frozen-arrival rule (~3.6 km/h). */
+        private const val MOVING_MPS = 1.0
 
         /** Starts the service in waiting mode (no-op if running). Call from a foreground context or at boot. */
         fun ensureRunning(context: Context) {

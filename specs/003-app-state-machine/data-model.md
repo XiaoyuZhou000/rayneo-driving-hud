@@ -54,7 +54,10 @@ Rules:
 - On removal: `arrived = lastAction ∈ {arrive-left, arrive-right, destination-ahead}` or
   `lastLeftMetres ≤ 50`. Removal while `heldArrived` ends quietly (already arrived).
 - While the notification stays up (checked every service tick): `lastAction ∈ ARRIVE`,
-  `lastLeftMetres ≤ 100` and no route notification for 5 s → END with `arrived`, `heldArrived` set.
+  `lastLeftMetres ≤ 100`, no route notification for 5 s and no GPS fix at ≥ 1 m/s for 5 s → END
+  with `arrived`, `heldArrived` set.
+- A post with 0 m left while `lastLeftMetres > 200` is a Maps glitch (route start or reroute) and
+  is ignored entirely.
   A repost with the same items is ignored; different items → START again (Navigation view back).
 
 ## Settings additions (Phase 1 Settings + spec FR-010b)
