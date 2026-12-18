@@ -102,18 +102,35 @@ export function analyze(unsorted, referenceRows = null) {
   // SC-002: refresh ≥ 1 Hz while valid, and fix-to-display p95 ≤ 500 ms.
   const validStates = states.filter((s) => s.value !== null)
   if (validStates.length > 1) {
-    const ackedVisible = validStates.filter((s) => ackBySeq.get(s.seq)?.visible)
-    const c = coverage(ackedVisible.map((s) => s.mono), validStates[0].mono, validStates[validStates.length - 1].mono)
-    out.push(row(runId, 'SC-002 (refresh)', round(c.share * 100), c.seconds, c.share >= 0.95 ? 'met' : 'not met', '% of seconds with a displayed update'))
-    const delays = validStates
-      .map((s) => {
-        const a = ackBySeq.get(s.seq)
-        if (!a || s.fixAgeMs === null || s.fixAgeMs === undefined || a.rttMs === null || a.rttMs === undefined) return null
-        return s.fixAgeMs + a.rttMs / 2
-      })
-      .filter((d) => d !== null)
+    // Refresh: only over stretches where speed was valid (a state with a value until the next state).
+    const validTimes = []
+    let validSeconds = 0
+    for (let i = 0; i < states.length - 1; i++) {
+      if (states[i].value === null) continue
+      const from = states[i].mono
+      const to = states[i + 1].mono
+      validSeconds += (to - from) / 1000
+      if (ackBySeq.get(states[i].seq)?.visible) validTimes.push(from)
+    }
+    const hitSeconds = new Set(validTimes.map((t) => Math.floor(t / 1000))).size
+    const share = validSeconds > 0 ? Math.min(1, hitSeconds / Math.round(validSeconds)) : null
+    out.push(row(runId, 'SC-002 (refresh)', round(share * 100), Math.round(validSeconds), share >= 0.95 ? 'met' : 'not met', '% of seconds with valid speed that had a displayed update'))
+    // Delay: only the first update carrying each new fix (heartbeats repeat an older fix).
+    const seenFix = new Set()
+    const delays = []
+    for (const s of validStates) {
+      if (s.fixAgeMs === null || s.fixAgeMs === undefined) continue
+      const fixMono = Math.round(s.mono - s.fixAgeMs)
+      if (seenFix.has(fixMono)) continue
+      seenFix.add(fixMono)
+      const a = ackBySeq.get(s.seq)
+      if (!a || a.rttMs === null || a.rttMs === undefined) continue
+      delays.push(s.fixAgeMs + a.rttMs / 2)
+    }
     const p95 = percentile(delays, 95)
-    out.push(row(runId, 'SC-002 (delay p95 ms)', round(p95, 0), delays.length, p95 !== null && p95 <= 500 ? 'met' : 'not met', 'fix age at send + half the ack round trip'))
+    out.push(row(runId, 'SC-002 (delay p95 ms)', round(p95, 0), delays.length, p95 !== null && p95 <= 500 ? 'met' : 'not met', 'new fix to display: fix age at send + half the ack round trip'))
+    const visible = acks.filter((a) => a.visible).length
+    out.push(row(runId, 'HUD visible (info)', round((visible / Math.max(1, acks.length)) * 100), acks.length, 'reported', '% of acks with the glasses scene visible'))
   }
 
   // SC-002a: steadiness at ≥ 20 km/h (12 mph): consecutive displayed values differ by ≤ 1.
@@ -130,12 +147,16 @@ export function analyze(unsorted, referenceRows = null) {
     out.push(row(runId, 'SC-002a (steadiness)', round(share * 100), fast.length, share >= 0.9 ? 'met' : 'not met', '% of consecutive updates changing by ≤ 1 unit'))
   }
 
-  // SC-003: "--" within 3 s of the last accepted fix (plus one 250 ms tick of slack).
+  // SC-003: "--" within 3 s of the last accepted fix. Lapses that span a HUD link drop are
+  // skipped: the HUD shows "--" by itself the moment the link closes (contracts/hud-link.md).
+  const linkDrops = recs(log, 'link').filter((l) => l.event === 'close' || l.event === 'ackTimeout').map((l) => l.mono)
   const lapses = []
   for (let i = 1; i < states.length; i++) {
     if (states[i].value === null && states[i - 1].value !== null) {
       const lastFix = [...accepted].reverse().find((f) => f.fixMono <= states[i].mono)
-      if (lastFix) lapses.push(states[i].mono - lastFix.fixMono)
+      if (!lastFix) continue
+      if (linkDrops.some((t) => t > lastFix.fixMono && t < states[i].mono)) continue
+      lapses.push(states[i].mono - lastFix.fixMono)
     }
   }
   if (lapses.length) {
@@ -157,9 +178,12 @@ export function analyze(unsorted, referenceRows = null) {
   }
 
   // SC-007: phone battery points per hour, only if never charging.
-  const battery = recs(log, 'battery').filter((b) => b.phonePct !== null && b.phonePct !== undefined)
+  // Only the unplugged stretch from the start counts (a session often ends back on the charger).
+  const allBattery = recs(log, 'battery').filter((b) => b.phonePct !== null && b.phonePct !== undefined)
+  const firstCharging = allBattery.findIndex((b) => b.charging)
+  const battery = firstCharging > 0 ? allBattery.slice(0, firstCharging) : allBattery
   if (battery.length >= 2) {
-    const charging = battery.some((b) => b.charging)
+    const charging = firstCharging === 0
     const hours = (battery[battery.length - 1].mono - battery[0].mono) / 3_600_000
     if (hours > 0) {
       const perHour = (battery[0].phonePct - battery[battery.length - 1].phonePct) / hours
@@ -189,6 +213,14 @@ export function analyze(unsorted, referenceRows = null) {
     if (mapsDiffs.length) {
       out.push(row(runId, 'SC-011 (Maps vs reference)', round(within(mapsDiffs) * 100), mapsDiffs.length, 'reported', `median |diff| ${round(median(mapsDiffs.map(Math.abs)))} km/h`))
     }
+  }
+
+  // Seconds where the chip saw satellites but used none (lost lock: indoors, under cover, buildings).
+  const gnss = recs(log, 'gnss')
+  if (gnss.length) {
+    const noLock = gnss.filter((g) => g.usedInFix === 0 && g.visible > 0).length
+    out.push(row(runId, 'GNSS lock (info)', round((noLock / gnss.length) * 100), gnss.length, 'reported',
+      '% of GNSS status samples with satellites visible but none used in a fix'))
   }
 
   // Rejected-fix reasons help tune research R5 thresholds.
@@ -242,6 +274,11 @@ function selfCheck() {
   log.push({ rec: 'fix', mono: t0 + 30_005, fixMono: t0 + 30_000, speedMps: 0.5, result: 'accepted' })
   log.push({ rec: 'state', mono: t0 + 30_400, seq: ++seq, value: 0, unit: 'kmh', fixAgeMs: 400 })
   log.push({ rec: 'ack', mono: t0 + 30_420, seq, ackMono: t0 + 30_420, visible: true, rttMs: 20 })
+  // Heartbeats repeat the standstill fix once a second until it expires.
+  for (const hb of [31_400, 32_400]) {
+    log.push({ rec: 'state', mono: t0 + hb, seq: ++seq, value: 0, unit: 'kmh', fixAgeMs: hb - 30_000 })
+    log.push({ rec: 'ack', mono: t0 + hb + 20, seq, ackMono: t0 + hb + 20, visible: true, rttMs: 20 })
+  }
   // 30–40 s: no fixes; "--" at 33.1 s (3.1 s after the last fix).
   log.push({ rec: 'state', mono: t0 + 33_100, seq: ++seq, value: null, unit: 'kmh', fixAgeMs: null })
   log.push({ rec: 'fix', mono: t0 + 34_000, fixMono: t0 + 34_000, speedMps: 0, result: 'noSatellites' })

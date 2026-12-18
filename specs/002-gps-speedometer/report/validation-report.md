@@ -1,7 +1,7 @@
 # Phase 1 Validation Report — GPS Speedometer
 
-**Status**: In progress (started 2026-12-17). Bench checks under way; outdoor runs (V3, V4, V5)
-not started.
+**Status**: In progress (started 2026-12-17). Bench checks done; a partial outdoor V3 run done;
+V3 (full), V4 and V5 to run.
 **Spec**: [../spec.md](../spec.md) | **Procedures**: [../quickstart.md](../quickstart.md) |
 **Record format**: [../data-model.md](../data-model.md) → ValidationResult
 
@@ -41,6 +41,31 @@ not started.
 | V7 / FR-019 release build | 20261217-194454 | Release-signed HUD `dev.googlemaphud.rayneoio.release` 0.2.0+2, imported via DevTool → 导入 RPK and opened from 进入 Park, connected to the companion: 22 states, 22 acks (21 visible) | 22 | met (link) | The first import was refused because the Phase 0 release build had the same version (0.1.0+1); the HUD version is now 0.2.0+2. Bump it for every release import |
 | FR-016 background on HarmonyOS | 20261217-191739, -192410 | Without location permission and launch settings, HarmonyOS **froze** the companion (system log `SWAP_Scene ... FREEZE`) and updates stopped. With location "all the time" and the three launch settings: no freeze over 193 s in a session and 150 s in waiting mode | — | met with settings | The app already names these settings (MainActivity); the quickstart first-run steps must be followed |
 
+## Outdoor run V3 (partial), 2026-12-17
+
+Run `20261217-204123`: release HUD 0.2.0+2 worn, companion debug build, test mode on, on foot or by
+bicycle outdoors (the app's travel mode was left on "stationary"), unplugged until 10.5 min, phone
+in the background and locked for most of it. About 11 minutes, not the 35-minute procedure, and
+no 5-minute stop. An earlier session (`20261217-200722`, 6.8 min) had 0 satellites in all 41 fixes
+and is not evidence (it ran before the phone had a fix, most likely indoors).
+
+| Criterion | Value | Samples | Verdict | Notes |
+|---|---|---|---|---|
+| First fix | under 1 s after the session started | — | — | Median 47 satellites used, accuracy median 4.7 m (max 22.7 m), 483 of 487 fixes accepted (4 rejected for accuracy) |
+| SC-002 refresh | 98.2% of seconds with valid speed had a displayed update | 501 s | met | |
+| SC-002 delay p95 | 416 ms, new fix to display | 482 | met | |
+| SC-002a steadiness | 96.4% of consecutive updates changed by ≤ 1 mph | 56 | met | Speeds up to 22 mph |
+| SC-003 "--" after the last fix | 3003 ms worst case | 5 | met | |
+| SC-004 0 after stopping | 491 ms worst case | 18 | met | Stops were short; the 5-minute stop is still to do |
+| SC-006 fix rate | background 83.8%, locked 60.9% of seconds with an accepted fix | 371 s, 281 s | not met (inconclusive) | Every gap (48, 39, 63, 17 s) had 45–54 satellites visible and 0 used: the chip lost lock. One gap was with the screen on, so it is not HarmonyOS throttling the locked phone; owner confirmed the gaps happened near buildings. Environmental, not the app; needs a run under open sky |
+| HUD visible | 97.9% of acks with the glasses scene visible | 676 | — | |
+| Locked phone | updates kept flowing with the screen off (no gap over 1.5 s apart from one HUD reconnect) | — | met | Companion not frozen while unplugged and locked |
+| SC-007 phone battery | 23.7 points/hour over 10 min | 19 | reported | Too short for a battery figure; V5 measures 60 minutes |
+
+Analyser corrections made from this run: SC-003 skips stretches where the HUD link was down;
+SC-002 delay counts only the first update carrying each new fix, and refresh counts only seconds
+with valid speed; battery uses only the unplugged stretch; a GNSS-lock share was added.
+
 ## Findings during the bench session
 
 1. **Link server bound to IPv6.** `InetAddress.getLoopbackAddress()` returned `::1` on this phone,
@@ -64,6 +89,7 @@ not started.
 - SC-010 second battery comparison after 30 minutes; SC-009 start time with a stopwatch.
 - V2 step 2 (GPS blocked outdoors).
 
-- V3 outdoors on foot or bicycle (SC-004, SC-006, closes C07).
+- V3 again, the full 35 minutes under open sky with a 5-minute stop (SC-004 long stop, SC-006,
+  closes C07); set the travel mode in the app first.
 - V4 passenger drive with a separate driver (SC-001, SC-002, SC-002a, SC-011).
 - V5 60-minute run off the charger (SC-005, SC-007, closes C11).
