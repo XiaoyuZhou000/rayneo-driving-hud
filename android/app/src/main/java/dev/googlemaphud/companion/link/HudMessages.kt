@@ -21,6 +21,19 @@ sealed interface Incoming {
     data class Invalid(val reason: String) : Incoming
 }
 
+/**
+ * Navigation guide items, already formatted by the phone (Phase 2 contracts/hud-link-v1.1.md `nav`;
+ * data-model.md FormattedNav.next, FormattedNav.action, FormattedNav.exit, FormattedNav.left,
+ * FormattedNav.eta). Each may be null, which the HUD hides.
+ */
+data class FormattedNav(
+    val next: String?,
+    val action: String,
+    val exit: String?,
+    val left: String?,
+    val eta: String?,
+)
+
 /** Phone → HUD speed state (contracts/hud-link.md → `state`; data-model.md SpeedState, BatteryLevel). */
 data class StateMessage(
     val seq: Long,
@@ -34,6 +47,13 @@ data class StateMessage(
     val glassesPct: Int?,
     val sentMonoMs: Double,
     val fixAgeMs: Long?,
+    /** Phase 2 (contracts/hud-link-v1.1.md): standby | basic | navigation | arrived. */
+    val view: String = "basic",
+    /** Phone clock, preformatted in the phone's 12/24-hour setting. */
+    val time: String? = null,
+    /** 8-point direction of travel, or null (shown as "--"). */
+    val heading: String? = null,
+    val nav: FormattedNav? = null,
 )
 
 /** JSON encoding and decoding for the HUD link, protocol version 1. */
@@ -100,6 +120,18 @@ object HudMessages {
         })
         put("sentMonoMs", s.sentMonoMs)
         put("fixAgeMs", s.fixAgeMs ?: JSONObject.NULL)
+        put("view", s.view)
+        put("time", s.time ?: JSONObject.NULL)
+        put("heading", s.heading ?: JSONObject.NULL)
+        put("nav", s.nav?.let { n ->
+            JSONObject().apply {
+                put("next", n.next ?: JSONObject.NULL)
+                put("action", n.action)
+                put("exit", n.exit ?: JSONObject.NULL)
+                put("left", n.left ?: JSONObject.NULL)
+                put("eta", n.eta ?: JSONObject.NULL)
+            }
+        } ?: JSONObject.NULL)
     }.toString()
 
     fun encodeSessionEnded(endedBy: String): String = JSONObject().apply {

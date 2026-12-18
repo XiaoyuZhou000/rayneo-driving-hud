@@ -7,6 +7,7 @@
 //   node tools/companion-adb.mjs session-start | session-end
 //   node tools/companion-adb.mjs test-mode on|off
 //   node tools/companion-adb.mjs unit mph|kmh
+//   node tools/companion-adb.mjs distance-unit next|left imperial|metric   (HUD distances, one per item)
 //   node tools/companion-adb.mjs travel "passenger" --separate-driver
 //   node tools/companion-adb.mjs mock-start <route> [speedKmh] [holdS]   (debug build, simulated drive)
 //   node tools/companion-adb.mjs mock-stop
@@ -64,6 +65,9 @@ switch (cmd) {
   case 'unit':
     out = command(cmd, ['--es', 'value', rest[0] ?? ''])
     break
+  case 'distance-unit':
+    out = command('distance-unit', ['--es', 'item', rest[0] ?? '', '--es', 'value', rest[1] ?? ''])
+    break
   case 'travel':
     out = command('travel', ['--es', 'value', rest[0] ?? 'stationary', '--ez', 'separateDriver', String(rest.includes('--separate-driver'))])
     break
@@ -74,6 +78,6 @@ switch (cmd) {
     out = pull()
     break
   default:
-    out = 'usage: node tools/companion-adb.mjs status | session-start | session-end | test-mode on|off | unit mph|kmh | travel <mode> [--separate-driver] | mock-start <route> [kmh] [holdS] | mock-stop | pull'
+    out = 'usage: node tools/companion-adb.mjs status | session-start | session-end | test-mode on|off | unit mph|kmh | distance-unit next|left imperial|metric | travel <mode> [--separate-driver] | mock-start <route> [kmh] [holdS] | mock-stop | pull'
 }
 console.log(out)

@@ -24,6 +24,7 @@ import android.widget.TextView
 import android.widget.AdapterView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.SwitchCompat
+import dev.googlemaphud.companion.core.DistanceUnit
 import dev.googlemaphud.companion.core.SpeedUnit
 import dev.googlemaphud.companion.settings.Settings
 
@@ -82,30 +83,45 @@ class MainActivity : AppCompatActivity() {
             this.text = text
             setOnClickListener { onClick() }
         }.also { col.addView(it) }
+        /** One row per HUD item: its label and two unit choices; `onChange(true)` means the second. */
+        fun unitChoice(label: String, first: String, second: String, secondChecked: Boolean, onChange: (Boolean) -> Unit) {
+            col.addView(TextView(this).apply { text = label; setPadding(0, dp(6), 0, 0) })
+            val group = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
+            val a = RadioButton(this).apply { text = first; id = View.generateViewId() }
+            val b = RadioButton(this).apply { text = second; id = View.generateViewId() }
+            group.addView(a); group.addView(b)
+            group.check(if (secondChecked) b.id else a.id)
+            group.setOnCheckedChangeListener { _, checked -> onChange(checked == b.id) }
+            col.addView(group)
+        }
 
         status = TextView(this).apply { textSize = 18f }
         col.addView(status)
 
-        header("Session")
-        startEnd = button("Start session") {
+        header("Speed")
+        startEnd = button("Speed on") {
             HudService.send(this, if (HudStatus.sessionId == null) HudService.ACTION_START_SESSION else HudService.ACTION_END_SESSION)
         }
         col.addView(TextView(this).apply {
-            text = "Opening the HUD on the glasses also starts a session."
+            text = "Opening the HUD turns speed on by itself, and closing it returns to Standby after 2 minutes. " +
+                "Use this switch only to force speed on without the HUD, or off while the HUD is open."
         })
 
-        header("Unit")
-        val units = RadioGroup(this).apply { orientation = RadioGroup.HORIZONTAL }
-        val mph = RadioButton(this).apply { text = "mph"; id = View.generateViewId() }
-        val kmh = RadioButton(this).apply { text = "km/h"; id = View.generateViewId() }
-        units.addView(mph); units.addView(kmh)
-        units.check(if (settings.unit == SpeedUnit.KMH) kmh.id else mph.id)
-        units.setOnCheckedChangeListener { _, checked ->
-            val u = if (checked == kmh.id) SpeedUnit.KMH else SpeedUnit.MPH
+        header("Units")
+        col.addView(TextView(this).apply { text = "Each item on the HUD has its own unit. Time follows the phone's 12/24-hour setting." })
+        unitChoice("Speed", "mph", "km/h", settings.unit == SpeedUnit.KMH) { second ->
+            val u = if (second) SpeedUnit.KMH else SpeedUnit.MPH
             settings.unit = u
             if (HudStatus.serviceRunning) HudService.send(this, HudService.ACTION_SET_UNIT, u)
         }
-        col.addView(units)
+        unitChoice("Distance to next turn", "ft / mi", "m / km", settings.nextUnit == DistanceUnit.METRIC) { second ->
+            settings.nextUnit = if (second) DistanceUnit.METRIC else DistanceUnit.IMPERIAL
+            if (HudStatus.serviceRunning) HudService.send(this, HudService.ACTION_UNITS_CHANGED)
+        }
+        unitChoice("Distance left", "mi", "km", settings.leftUnit == DistanceUnit.METRIC) { second ->
+            settings.leftUnit = if (second) DistanceUnit.METRIC else DistanceUnit.IMPERIAL
+            if (HudStatus.serviceRunning) HudService.send(this, HudService.ACTION_UNITS_CHANGED)
+        }
 
         header("Permissions and background")
         permissions = TextView(this)
@@ -119,6 +135,9 @@ class MainActivity : AppCompatActivity() {
                 "the speedometer while the phone is locked."
         })
         button("Open HarmonyOS launch settings") { openLaunchSettings() }
+        button("Allow notification access (navigation guide)") {
+            startActivity(Intent(AndroidSettings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+        }
         button("Open battery optimisation settings") { startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)) }
         col.addView(switch("Start waiting for the HUD after reboot", settings.startAtBoot) { settings.startAtBoot = it })
 
@@ -155,7 +174,7 @@ class MainActivity : AppCompatActivity() {
         status.text = buildString {
             when {
                 !s.serviceRunning -> append("Not running. Allow location to start.")
-                s.sessionId == null -> append("Waiting for HUD")
+                s.sessionId == null -> append("Standby")
                 else -> append("Session ${s.sessionId}\nSpeed ${s.speedText} ${if (s.unit == SpeedUnit.KMH) "km/h" else "mph"}")
             }
             append("\nHUD ${if (s.hudConnected) "connected" else "not connected"}")
@@ -163,11 +182,12 @@ class MainActivity : AppCompatActivity() {
             if (s.locationNote.isNotEmpty()) append("\nSpeed unavailable: ${s.locationNote}")
             s.serverError?.let { append("\nLink error: $it") }
         }
-        startEnd.text = if (s.sessionId == null) "Start session" else "End session"
+        startEnd.text = if (s.sessionId == null) "Speed on" else "Speed off"
         permissions.text = buildString {
             append("Location: ${if (hasFineLocation()) "allowed" else "MISSING"}\n")
             append("Location all the time: ${if (hasBackgroundLocation()) "allowed" else "missing (needed to start from the HUD in the background)"}\n")
             if (Build.VERSION.SDK_INT >= 33) append("Notifications: ${if (granted(Manifest.permission.POST_NOTIFICATIONS)) "allowed" else "MISSING"}\n")
+            append("Notification access: ${if (notificationAccess()) "allowed" else "MISSING (no navigation guide; the HUD stays on basic stats)"}\n")
         }
         summaries.text = SessionHistory.describe(this)
     }
@@ -177,6 +197,13 @@ class MainActivity : AppCompatActivity() {
     private fun granted(p: String) = checkSelfPermission(p) == PackageManager.PERMISSION_GRANTED
     private fun hasFineLocation() = granted(Manifest.permission.ACCESS_FINE_LOCATION)
     private fun hasBackgroundLocation() = granted(Manifest.permission.ACCESS_BACKGROUND_LOCATION)
+
+    /** Whether this app's notification listener is enabled (spec FR-014). */
+    private fun notificationAccess(): Boolean {
+        val flat = AndroidSettings.Secure.getString(contentResolver, "enabled_notification_listeners") ?: return false
+        val me = ComponentName(this, dev.googlemaphud.companion.notify.MapsNotificationListener::class.java).flattenToString()
+        return flat.split(':').any { it == me }
+    }
 
     private fun requestFineLocation() {
         requestPermissions(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION), REQ_FINE)

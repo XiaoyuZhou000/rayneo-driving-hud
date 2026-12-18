@@ -12,6 +12,11 @@ data class StateContent(
     val phonePct: Int?,
     val glassesPct: Int?,
     val newestFixMonoMs: Long?,
+    // Phase 2 (contracts/hud-link-v1.1.md): any change of these is a change for pacing.
+    val view: String = "basic",
+    val time: String? = null,
+    val heading: String? = null,
+    val nav: FormattedNav? = null,
 )
 
 /**

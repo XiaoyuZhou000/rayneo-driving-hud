@@ -223,11 +223,73 @@ export function analyze(unsorted, referenceRows = null) {
       '% of GNSS status samples with satellites visible but none used in a fix'))
   }
 
+  // Phase 2: mode transitions and how fast the HUD shows them (SC-001, SC-002).
+  const modes = recs(log, 'mode')
+  if (modes.length) {
+    const lat = []
+    for (const m of modes) {
+      const shown = states.find((s) => s.mono >= m.mono && s.view === m.view)
+      if (shown) lat.push(shown.mono - m.mono)
+    }
+    const worst = lat.length ? Math.max(...lat) : null
+    const triggers = {}
+    for (const m of modes) triggers[m.trigger] = (triggers[m.trigger] ?? 0) + 1
+    out.push(row(runId, 'Phase 2 transitions (ms to HUD)', worst, modes.length, worst !== null && worst <= 2000 ? 'met' : 'not met',
+      `worst trigger-to-state; ${Object.entries(triggers).map(([k, v]) => `${k} ${v}`).join(', ')}`))
+  }
+  // Phase 2: navigation updates reaching the HUD within 2 s (FR-010d, SC-009).
+  const navs = recs(log, 'nav').filter((n) => n.event === 'start' || n.event === 'update')
+  if (navs.length) {
+    const ok = navs.filter((n) => {
+      const st = states.find((s) => s.mono >= n.postMono)
+      return st && st.mono - n.postMono <= 2000
+    }).length
+    out.push(row(runId, 'Phase 2 nav updates ≤ 2 s', round((ok / navs.length) * 100), navs.length, ok / navs.length >= 0.95 ? 'met' : 'not met', '% of Maps updates followed by a state within 2 s'))
+    const failed = navs.filter((n) => n.parseFailed).length
+    out.push(row(runId, 'Phase 2 parse failures (info)', failed, navs.length, 'reported', 'Maps updates with at least one unparsed item'))
+  }
+  const icons = recs(log, 'icon')
+  if (icons.length) {
+    const unknown = new Set(icons.filter((i) => i.known === false && i.hash).map((i) => i.hash))
+    out.push(row(runId, 'Phase 2 unknown icons (info)', unknown.size, icons.length, 'reported', 'distinct maneuver icons not in the table (extend it, quickstart V8)'))
+  }
+  // Phase 2 privacy scan (SC-008): no coordinates, addresses, emails or free text in the log.
+  const findings = privacyScan(log)
+  out.push(row(runId, 'SC-008 privacy scan', findings.length, log.length, findings.length === 0 ? 'met' : 'not met',
+    findings.length ? `first: ${findings[0]}` : 'no coordinates, emails or place text found'))
+
   // Rejected-fix reasons help tune research R5 thresholds.
   const reasons = {}
   for (const f of fixes) if (f.result !== 'accepted') reasons[f.result] = (reasons[f.result] ?? 0) + 1
   out.push(row(runId, 'fixes (info)', accepted.length, fixes.length, 'reported',
     `accepted of total; rejected: ${Object.entries(reasons).map(([k, v]) => `${k} ${v}`).join(', ') || 'none'}`))
+  return out
+}
+
+/** Fields allowed to hold text in Phase 1/2 test logs; everything else must be numbers or codes. */
+const TEXT_OK = new Set(['rec', 'sessionId', 'startedAt', 'startedBy', 'endedBy', 'unit', 'result', 'event', 'detail',
+  'view', 'heading', 'next', 'action', 'exit', 'left', 'eta', 'from', 'to', 'trigger', 'hash', 'parseFailed', 'app',
+  'phone', 'os', 'host', 'maps', 'sdk', 'companionVersion', 'travelMode', 'phoneSettings', 'hudBuild', 'reason'])
+
+/** Returns descriptions of anything in the log that looks like a position, an email or place text. */
+export function privacyScan(log) {
+  const out = []
+  const coord = /-?\d{1,3}\.\d{5,}/
+  const email = /[\w.+-]+@[\w-]+\.[\w.]+/
+  const cjkPlace = /[\u4e00-\u9fff]/
+  const walk = (v, path) => {
+    if (v === null || v === undefined) return
+    if (typeof v === 'object') { for (const [k, x] of Object.entries(v)) walk(x, `${path}.${k}`); return }
+    if (typeof v === 'number') { if (Number.isFinite(v) && !Number.isInteger(v) && /\.\d{5,}/.test(String(v)) && Math.abs(v) <= 180 && /lat|lon/i.test(path)) out.push(`${path} looks like a coordinate`); return }
+    if (typeof v !== 'string') return
+    const key = path.split('.').pop()
+    if (email.test(v)) out.push(`${path} holds an email`)
+    else if (path.includes('conditions')) return // device and app versions, e.g. Maps 25.35.00.798803015
+    else if (coord.test(v)) out.push(`${path} holds a coordinate-like number`)
+    else if (cjkPlace.test(v) && key !== 'phoneSettings') out.push(`${path} holds Chinese text`)
+    else if (!TEXT_OK.has(key) && !path.includes('conditions') && v.length > 0) out.push(`${path} holds text`)
+  }
+  for (const r of log) walk(r, r.rec)
   return out
 }
 
@@ -303,6 +365,11 @@ function selfCheck() {
     ['rejected reasons', get('fixes (info)').note.includes('noSatellites 1'), true],
     ['reference parse', parseReference('time,referenceKmh,mapsKmh,note\n10:21:30,52,,x', '2026-12-20T18:00:00.000Z')[0].mapsKmh, null],
     ['percentile', percentile([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 95), 10],
+    ['privacy clean', privacyScan([{ rec: 'state', view: 'navigation', next: '0.3 mi', action: 'turn-left', eta: '2:31 PM' }]).length, 0],
+    ['privacy email', privacyScan([{ rec: 'nav', exit: 'someone@example.com' }]).length, 1],
+    ['privacy chinese', privacyScan([{ rec: 'nav', exit: '某某路' }]).length, 1],
+    ['privacy free text', privacyScan([{ rec: 'nav', title: 'Some Road' }]).length, 1],
+    ['privacy versions ok', privacyScan([{ rec: 'run-start', conditions: { maps: '25.35.00.798803015' } }]).length, 0],
   ]
   let failed = 0
   for (const [name, got, want] of checks) {

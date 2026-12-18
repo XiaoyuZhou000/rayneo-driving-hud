@@ -5,6 +5,7 @@ import android.content.Intent
 import android.util.Log
 import dev.googlemaphud.companion.HudService
 import dev.googlemaphud.companion.HudStatus
+import dev.googlemaphud.companion.core.DistanceUnit
 import dev.googlemaphud.companion.core.SpeedUnit
 import dev.googlemaphud.companion.settings.Settings
 
@@ -63,6 +64,18 @@ class AdbControlActivity : Activity() {
                 settings.unit = u
                 HudService.send(this, HudService.ACTION_SET_UNIT, u)
                 "unit ${u.wire}"
+            }
+            // Distance units, one per HUD item (spec FR-010b): --es item next|left --es value imperial|metric
+            "distance-unit" -> {
+                val item = i.getStringExtra("item")
+                val u = DistanceUnit.fromWire(i.getStringExtra("value")) ?: return "distance-unit: use imperial or metric"
+                when (item) {
+                    "next" -> settings.nextUnit = u
+                    "left" -> settings.leftUnit = u
+                    else -> return "distance-unit: item must be next or left"
+                }
+                HudService.send(this, HudService.ACTION_UNITS_CHANGED)
+                "distance-unit $item ${u.wire}"
             }
             "travel" -> {
                 val v = i.getStringExtra("value") ?: return "travel: value missing"

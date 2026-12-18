@@ -1,32 +1,54 @@
 import { Column, Custom, PathBuilder, Row, Space, Text, UIScene, performance, state, timers, type UI } from 'rapp'
 import { HudLink } from './hudLink'
 import { applyMessage, createHudState, display, onConnected, onDisconnected, type Display, type HudState } from './hudState'
+import { ArrowModel, drawManeuver } from './maneuverArrows'
 
 /**
- * Phase 1 speed HUD (spec FR-014, FR-015, FR-015a, FR-009a; contracts/hud-link.md).
+ * Phase 2 HUD (spec FR-005, FR-010–FR-018; contracts/hud-link-v1.1.md; research R9).
  *
- * 540 × 220 canvas, #44FF66 on black, text ≥ 18 px, no animations (SDK glasses UI guide;
- * constitution §1.4). Speed is the dominant element. Small text markers only (plain Latin text in
- * the guide's Roboto Condensed, no special glyphs, no solid green blocks): phone battery as a
- * stroked phone outline plus "82%" ("LOW" below 20%) top right, SIM / TEST top left.
- * No glasses icon: the SDK gives apps no glasses battery level (research R1).
+ * 540 × 220 canvas, #44FF66 on black, text ≥ 18 px, strokes ≥ 2 px, no fills, no animations, no
+ * controls (Phase 1 decision). The phone decides the view; this scene only draws it.
  *
- * No controls on the HUD (owner decision after check H1, 2026-12-17): the unit is chosen in the
- * phone app only, and sessions end from the phone. The touchpad's double tap is reserved by the
- * RayNeo AI app for its assistant, and single taps on HUD buttons were unreliable. The HUD only
- * shows; it still sends nothing but acks and hello.
+ * - Top line (every view except Standby): time and SIM/TEST on the left, 8-point direction in the
+ *   middle, phone icon and battery on the right.
+ * - Basic: speed large across the full width, unit under it.
+ * - Navigation / Arrived: speed on the left and the maneuver arrow with its distance on the right,
+ *   at the same size (owner decision); exit number by the arrow; bottom line with distance left
+ *   and ETA, or "Arrived".
+ * - Standby / unreachable: a short message, no driving information.
+ *
+ * Layout switches by changing state-bound widths and texts, as the SDK template does; nodes are
+ * never added or removed (only proven methods are used on this Host).
  */
 
 const GREEN = 0x44ff66
 const BLACK = 0x000000
 const RENDER_MS = 250
+const FULL = 508
+const HALF = 254
+const ARROW = 88
+const EXIT_W = 70
+/**
+ * Hidden guide parts shrink to this size, never to 0: on this Host a 0 × 0 node (Custom above all)
+ * fails the first draw with NativeMicroCommandSink status=-4 and leaves the HUD blank.
+ */
+const HIDDEN = 2
 
 export class SpeedHudScene extends UIScene {
+  private readonly timeLine = state('')
+  private readonly heading = state('')
+  private readonly battery = state('')
   private readonly speed = state('--')
   private readonly unit = state('mph')
-  private readonly battery = state('')
-  private readonly markers = state('')
-  private readonly message = state('')
+  private readonly speedWidth = state(FULL - HIDDEN)
+  private readonly speedSize = state(108)
+  private readonly guideWidth = state(HIDDEN)
+  private readonly arrowSize = state(HIDDEN)
+  private readonly exitWidth = state(HIDDEN)
+  private readonly arrow = state(new ArrowModel())
+  private readonly next = state('')
+  private readonly exit = state('')
+  private readonly bottom = state('')
 
   private hud: HudState = createHudState(performance.now())
   private link: HudLink | null = null
@@ -53,27 +75,39 @@ export class SpeedHudScene extends UIScene {
 
   protected override buildContent(): UI {
     return Column({ justify: 'center' }, [
-        // Top row: SIM / TEST markers left, phone battery right.
-        Row({ align: 'center', justify: 'between' }, [
-          Text({ str: this.markers, align: 'start' }).style({ width: 200, height: 28, fontSize: 20, textColor: GREEN }),
-          Row({ align: 'center', justify: 'end' }, [
-            phoneIcon(),
-            Space(6),
-            Text({ str: this.battery, align: 'start' }).style({ width: 96, height: 28, fontSize: 20, textColor: GREEN }),
-          ]).style({ width: 120, height: 28 }),
-        ]).style({ width: 508, height: 28 }),
-        // Speed and unit, dominant.
-        Row({ align: 'end', justify: 'center' }, [
-          Text({ str: this.speed, align: 'end' }).style({ width: 300, height: 130, fontSize: 116, textColor: GREEN }),
-          Space(12),
-          Text({ str: this.unit, align: 'start' }).style({ width: 110, height: 40, fontSize: 32, textColor: GREEN }),
-        ]).style({ width: 508, height: 130 }),
-        // Message line ("Open the phone app", "Session ended — start on the phone").
-        Text({ str: this.message, align: 'center' }).style({ width: 508, height: 30, fontSize: 20, textColor: GREEN }),
-      ]).style({ width: 540, height: 220, padding: { left: 16, right: 16, top: 6, bottom: 6 }, background: BLACK })
-      // Best-effort exit signal (research R3, tasks T041): the phone ends the session on it only
-      // if hardware check H2 shows it isn't also sent on a Bluetooth drop.
-      .onDispose(() => { this.link?.sendCmd({ action: 'end', reason: 'dispose' }) })
+      // Top line: time and markers | direction | phone battery.
+      Row({ align: 'center', justify: 'between' }, [
+        Text({ str: this.timeLine, align: 'start' }).style({ width: 200, height: 26, fontSize: 20, textColor: GREEN }),
+        Text({ str: this.heading, align: 'center' }).style({ width: 96, height: 26, fontSize: 20, textColor: GREEN }),
+        Row({ align: 'center', justify: 'end' }, [
+          phoneIcon(),
+          Space(6),
+          Text({ str: this.battery, align: 'start' }).style({ width: 96, height: 26, fontSize: 20, textColor: GREEN }),
+        ]).style({ width: 120, height: 26 }),
+      ]).style({ width: FULL, height: 26 }),
+      // Body: speed column | guide column (2 px wide outside navigation, never 0).
+      Row({ align: 'center', justify: 'start' }, [
+        Column({ align: 'center', justify: 'center' }, [
+          Text({ str: this.speed, align: 'center' }).style({ width: this.speedWidth, height: 112, fontSize: this.speedSize, textColor: GREEN }),
+          Text({ str: this.unit, align: 'center' }).style({ width: this.speedWidth, height: 30, fontSize: 24, textColor: GREEN }),
+        ]).style({ width: this.speedWidth, height: 150 }),
+        Column({ align: 'center', justify: 'center' }, [
+          Row({ align: 'center', justify: 'center' }, [
+            Custom({
+              bind: this.arrow,
+              draw: ({ context, canvas, rect }) => {
+                if (!rect || rect.width < 8) return
+                drawManeuver(canvas, rect.x + 2, rect.y + 2, Math.min(rect.width, rect.height) - 4, context.action)
+              },
+            }).style({ width: this.arrowSize, height: this.arrowSize }),
+            Text({ str: this.exit, align: 'start' }).style({ width: this.exitWidth, height: 26, fontSize: 20, textColor: GREEN }),
+          ]).style({ width: this.guideWidth, height: ARROW + 4 }),
+          Text({ str: this.next, align: 'center' }).style({ width: this.guideWidth, height: 48, fontSize: 40, textColor: GREEN }),
+        ]).style({ width: this.guideWidth, height: 150 }),
+      ]).style({ width: FULL, height: 150 }),
+      // Bottom line: distance left and ETA, or a message.
+      Text({ str: this.bottom, align: 'center' }).style({ width: FULL, height: 26, fontSize: 20, textColor: GREEN }),
+    ]).style({ width: 540, height: 220, padding: { left: 16, right: 16, top: 6, bottom: 6 }, background: BLACK })
   }
 
   // ---- render ----
@@ -82,12 +116,29 @@ export class SpeedHudScene extends UIScene {
     const d = display(this.hud, performance.now())
     if (this.last && sameDisplay(this.last, d)) return
     this.last = d
-    this.speed.set(d.speedText)
-    this.unit.set(d.view === 'running' || d.view === 'connecting' ? d.unitText : '')
-    // Low battery adds "LOW" as text; it never covers the speed (spec Edge Cases).
-    this.battery.set(d.phoneBattery === null ? '--' : `${d.phoneBattery}${d.phoneLow ? ' LOW' : ''}`)
-    this.markers.set([d.sim ? 'SIM' : '', d.test ? 'TEST' : ''].filter(Boolean).join(' '))
-    this.message.set(d.message ?? '')
+    const quiet = d.view === 'standby' || d.view === 'unreachable'
+    const guide = d.view === 'navigation' || d.view === 'arrived'
+
+    this.timeLine.set(quiet ? '' : [d.timeText ?? '', d.sim ? 'SIM' : '', d.test ? 'TEST' : ''].filter(Boolean).join('  '))
+    this.heading.set(quiet ? '' : d.headingText)
+    this.battery.set(quiet ? '' : d.phoneBattery === null ? '--' : `${d.phoneBattery}${d.phoneLow ? ' LOW' : ''}`)
+
+    this.speed.set(quiet ? '' : d.speedText)
+    this.unit.set(quiet ? '' : d.unitText)
+    this.speedWidth.set(guide ? HALF : FULL - HIDDEN)
+    this.speedSize.set(guide ? 80 : 108)
+    this.guideWidth.set(guide ? HALF : HIDDEN)
+    this.arrowSize.set(guide ? ARROW : HIDDEN)
+    this.exitWidth.set(guide ? EXIT_W : HIDDEN)
+
+    const nav = d.nav
+    this.arrow.update(draft => { draft.action = guide && nav?.action ? nav.action : '' })
+    this.next.set(d.view === 'navigation' ? (nav?.next ?? '') : '')
+    this.exit.set(guide && nav?.exit ? `Exit ${nav.exit}` : '')
+
+    if (quiet || d.view === 'arrived') this.bottom.set(d.message ?? '')
+    else if (d.view === 'navigation') this.bottom.set([nav?.left ?? '', nav?.eta ? `ETA ${nav.eta}` : ''].filter(Boolean).join('   ·   '))
+    else this.bottom.set('')
   }
 }
 
@@ -113,11 +164,13 @@ function phoneIcon(): UI {
       canvas.drawPath(paint, body)
       canvas.drawPath(paint, button)
     },
-  }).style({ width: 18, height: 28 })
+  }).style({ width: 18, height: 26 })
 }
 
 function sameDisplay(a: Display, b: Display): boolean {
   return a.view === b.view && a.speedText === b.speedText && a.unitText === b.unitText &&
-    a.phoneBattery === b.phoneBattery && a.phoneLow === b.phoneLow && a.glassesBattery === b.glassesBattery &&
-    a.glassesLow === b.glassesLow && a.sim === b.sim && a.test === b.test && a.message === b.message
+    a.timeText === b.timeText && a.headingText === b.headingText &&
+    a.phoneBattery === b.phoneBattery && a.phoneLow === b.phoneLow &&
+    a.sim === b.sim && a.test === b.test && a.message === b.message &&
+    JSON.stringify(a.nav) === JSON.stringify(b.nav)
 }

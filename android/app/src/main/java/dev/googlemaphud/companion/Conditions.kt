@@ -22,6 +22,8 @@ object Conditions {
         "companionVersion" to versionOf(context, context.packageName),
         "travelMode" to settings.travelMode,
         "separateDriver" to settings.separateDriver,
+        "nextUnit" to settings.nextUnit.wire,
+        "leftUnit" to settings.leftUnit.wire,
         "phoneSettings" to phoneSettings(context),
     )
 

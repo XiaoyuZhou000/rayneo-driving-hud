@@ -11,6 +11,7 @@ import dev.googlemaphud.companion.location.LocationFix
 import dev.googlemaphud.companion.location.LocationPort
 import dev.googlemaphud.companion.log.RecordSink
 import dev.googlemaphud.companion.settings.SettingsStore
+import dev.googlemaphud.companion.core.DistanceUnit
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,6 +26,8 @@ class SessionControllerTest {
 
     class FakeSettings : SettingsStore {
         override var unit = SpeedUnit.MPH
+        override var nextUnit = DistanceUnit.IMPERIAL
+        override var leftUnit = DistanceUnit.IMPERIAL
         override var testMode = false
         override var startAtBoot = true
         override var travelMode = "stationary"
@@ -132,8 +135,10 @@ class SessionControllerTest {
         assertFalse(c.running)
         assertFalse(location.running)
         assertEquals(EndedBy.HUD_MENU, ended.single().endedBy)
-        assertEquals("session", hud.last().getString("t"))
-        assertEquals("hud-menu", hud.last().getString("endedBy"))
+        // Phase 2: the HUD gets view "standby" instead of a separate "session ended" message.
+        assertEquals("state", hud.last().getString("t"))
+        assertEquals("standby", hud.last().getString("view"))
+        assertTrue(hud.last().getJSONObject("speed").isNull("value"))
     }
 
     @Test fun phoneEndEndsTheSession() {
@@ -274,6 +279,85 @@ class SessionControllerTest {
         assertNull(c.expiryDueAtMono())
     }
 
+    @Test fun hudAbsentForTheGracePeriodEndsTheSession() {
+        val c = controller()
+        c.onHudConnected()
+        c.onHudMessage(hello(), clock.mono)
+        hud.connected = false
+        c.onHudDisconnected("close 1006")
+        repeat(479) { clock.advance(250); c.tick() }      // 119.75 s
+        assertTrue("still running inside the grace period", c.running)
+        repeat(2) { clock.advance(250); c.tick() }        // past 120 s
+        assertFalse(c.running)
+        assertFalse(location.running)
+        assertEquals(EndedBy.HUD_ABSENT, ended.single().endedBy)
+    }
+
+    @Test fun reopeningTheHudAfterStandbyStartsAgain() {
+        val c = controller()
+        c.onHudMessage(hello(), clock.mono)
+        c.onHudDisconnected("close")
+        clock.advance(121_000); c.tick()
+        assertFalse(c.running)
+        c.onHudConnected()
+        c.onHudMessage(hello(reconnect = false), clock.mono)
+        assertTrue(c.running)
+        assertEquals("basic", hud.last().getString("view"))
+    }
+
+    @Test fun phoneOffShowsStandbyAndKeepsHeartbeats() {
+        val c = controller()
+        c.onHudMessage(hello(), clock.mono)
+        c.endFromPhone()
+        assertFalse(c.running)
+        hud.frames.clear()
+        repeat(8) { clock.advance(250); c.tick() }        // 2 s
+        val states = hud.states()
+        assertTrue("heartbeats continue in standby", states.size >= 2)
+        assertTrue(states.all { it.getString("view") == "standby" && it.getJSONObject("speed").isNull("value") })
+    }
+
+    @Test fun viewFollowsNavigation() {
+        val c = controller()
+        c.onHudMessage(hello(), clock.mono)
+        assertEquals("basic", hud.last().getString("view"))
+        clock.advance(600); c.onNavStart()
+        assertEquals("navigation", hud.last().getString("view"))
+        clock.advance(600); c.onNavEnd(arrived = true)
+        assertEquals("arrived", hud.last().getString("view"))
+        repeat(21) { clock.advance(250); c.tick() }       // 5.25 s
+        assertEquals("basic", hud.last().getString("view"))
+        assertTrue("navigation never ends the session", c.running)
+    }
+
+    @Test fun phase2FieldsComeFromProviders() {
+        val c = SessionController(
+            clock, settings, hud, location, battery, { FakeSink() }, { emptyMap() },
+            object : SessionListener {},
+            timeText = { "14:05" }, headingText = { "NE" },
+            navInfo = { dev.googlemaphud.companion.link.FormattedNav("0.3 mi", "turn-left", "17A", "6.3 mi", "14:31") },
+        )
+        c.onHudMessage(hello(), clock.mono)
+        var s = hud.last()
+        assertEquals("14:05", s.getString("time"))
+        assertEquals("NE", s.getString("heading"))
+        assertTrue("no guide outside navigation", s.isNull("nav"))
+        clock.advance(600); c.onNavStart()
+        s = hud.last()
+        assertEquals("turn-left", s.getJSONObject("nav").getString("action"))
+        assertEquals("17A", s.getJSONObject("nav").getString("exit"))
+    }
+
+    @Test fun headingComesFromMovingFixesAndClearsWithSpeed() {
+        val c = controller()
+        c.onHudMessage(hello(), clock.mono)
+        clock.advance(600)
+        c.onFix(LocationFix(clock.mono, 10.0, 0.5, 5.0, 9, false, "gps", bearingDeg = 92.0))
+        assertEquals("E", hud.last().getString("heading"))
+        clock.advance(4000); c.tick()                       // speed expired
+        assertTrue(hud.last().isNull("heading"))
+    }
+
     @Test fun startCommandStartsWhenWaiting() {
         val c = controller()
         c.onHudMessage(Incoming.Cmd(Command.Start), clock.mono)
@@ -307,6 +391,15 @@ class SessionControllerTest {
         assertTrue(sink.closed)
         // No position fields anywhere.
         assertTrue(sink.recs.none { r -> r.second.keys.any { it in setOf("lat", "lon", "latitude", "longitude") } })
+    }
+
+    @Test fun startingAndEndingModeChangesAreBothInTheSessionLog() {
+        settings.testMode = true
+        val c = controller()
+        c.onHudMessage(hello(), clock.mono)
+        c.endFromPhone()
+        val modes = sinks.single().recs.filter { it.first == "mode" }.map { it.second["from"] to it.second["to"] }
+        assertEquals(listOf("IDLE" to "CRUISING", "CRUISING" to "IDLE"), modes)
     }
 
     @Test fun noRecordSinkWhenTestModeIsOff() {

@@ -7,6 +7,7 @@ import {
   display,
   onConnected,
   onDisconnected,
+  MSG_STANDBY,
   STALE_AFTER_MS,
   UNREACHABLE_AFTER_MS,
 } from '../../src/hud/hudState.ts'
@@ -37,7 +38,7 @@ test('a state message updates the display and asks for an ack', () => {
   const r = applyMessage(s, stateMsg(1, 37), 10)
   assert.deepEqual(r, { ackSeq: 1 })
   const d = display(s, 10)
-  assert.equal(d.view, 'running')
+  assert.equal(d.view, 'basic', 'a state without view is Phase 1 behaviour: basic')
   assert.equal(d.speedText, '37')
   assert.equal(d.unitText, 'mph')
 })
@@ -113,17 +114,75 @@ test('SIM and TEST markers', () => {
   assert.equal(d.test, true)
 })
 
-test('session ended switches to the ended view; a new state resumes', () => {
+test('a Phase 1 session-ended message shows standby; a new state resumes', () => {
   const s = running()
   applyMessage(s, stateMsg(1, 30), 10)
   assert.equal(applyMessage(s, { t: 'session', state: 'ended', endedBy: 'phone' }, 20).ackSeq, undefined)
   const d = display(s, 20)
-  assert.equal(d.view, 'ended')
-  assert.match(d.message ?? '', /Session ended/)
-  // No staleness in the ended view.
-  assert.equal(display(s, 20 + 10_000).view, 'ended')
+  assert.equal(d.view, 'standby')
+  assert.equal(d.message, MSG_STANDBY)
+  assert.equal(display(s, 20 + 10_000).view, 'standby')
   applyMessage(s, stateMsg(2, 31), 30)
-  assert.equal(display(s, 30).view, 'running')
+  assert.equal(display(s, 30).view, 'basic')
+})
+
+test('view standby shows Standby and no speed', () => {
+  const s = running()
+  applyMessage(s, stateMsg(1, null, { view: 'standby', time: '14:05' }), 10)
+  const d = display(s, 10)
+  assert.equal(d.view, 'standby')
+  assert.equal(d.message, MSG_STANDBY)
+  assert.equal(d.speedText, '--')
+})
+
+test('basic view carries time and heading; null heading shows --', () => {
+  const s = running()
+  applyMessage(s, stateMsg(1, 40, { view: 'basic', time: '2:05 PM', heading: 'NE' }), 10)
+  let d = display(s, 10)
+  assert.equal(d.timeText, '2:05 PM')
+  assert.equal(d.headingText, 'NE')
+  applyMessage(s, stateMsg(2, 40, { view: 'basic', time: '2:05 PM', heading: null }), 20)
+  d = display(s, 20)
+  assert.equal(d.headingText, '--')
+})
+
+test('navigation view passes the guide through and hides null items', () => {
+  const s = running()
+  applyMessage(s, stateMsg(1, 37, {
+    view: 'navigation', time: '14:05', heading: 'N',
+    nav: { next: '0.3 mi', action: 'turn-right', exit: null, left: '6.3 mi', eta: '14:31' },
+  }), 10)
+  const d = display(s, 10)
+  assert.equal(d.view, 'navigation')
+  assert.deepEqual(d.nav, { next: '0.3 mi', action: 'turn-right', exit: null, left: '6.3 mi', eta: '14:31' })
+})
+
+test('unknown action stays unknown; missing nav in navigation gives all-hidden guide', () => {
+  const s = running()
+  applyMessage(s, stateMsg(1, 37, { view: 'navigation', nav: { action: 'something-new' } }), 10)
+  assert.equal(display(s, 10).nav?.action, 'unknown')
+  applyMessage(s, stateMsg(2, 37, { view: 'navigation', nav: null }), 20)
+  assert.deepEqual(display(s, 20).nav, { next: null, action: null, exit: null, left: null, eta: null })
+})
+
+test('arrived view shows Arrived with the arrive action', () => {
+  const s = running()
+  applyMessage(s, stateMsg(1, 5, { view: 'arrived', nav: { action: 'arrive-right' } }), 10)
+  const d = display(s, 10)
+  assert.equal(d.view, 'arrived')
+  assert.equal(d.message, 'Arrived')
+  assert.equal(d.nav?.action, 'arrive-right')
+})
+
+test('staleness also blanks the guide, heading and time', () => {
+  const s = running()
+  applyMessage(s, stateMsg(1, 37, { view: 'navigation', time: '14:05', heading: 'E', nav: { next: '200 m', action: 'turn-left' } }), 1000)
+  const d = display(s, 1000 + STALE_AFTER_MS + 1)
+  assert.equal(d.speedText, '--')
+  assert.equal(d.headingText, '--')
+  assert.equal(d.timeText, null)
+  assert.equal(d.nav?.next, null)
+  assert.equal(d.nav?.action, null)
 })
 
 test('no connection within 5 s of opening shows "Open the phone app"', () => {
@@ -142,7 +201,7 @@ test('losing the phone shows -- at once and the unreachable view after 5 s', () 
   assert.equal(display(s, 300).speedText, '--')
   assert.equal(display(s, 200 + UNREACHABLE_AFTER_MS).view, 'unreachable')
   onConnected(s, 6000)
-  assert.equal(display(s, 6000).view, 'running')
+  assert.equal(display(s, 6000).view, 'basic')
 })
 
 test('invalid messages are ignored', () => {

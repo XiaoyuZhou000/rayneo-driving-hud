@@ -106,6 +106,7 @@ class LocationSource(
             satellites = sats,
             simulated = simulated,
             provider = l.provider ?: "",
+            bearingDeg = if (l.hasBearing()) l.bearing.toDouble() else null,
         )
     }
 

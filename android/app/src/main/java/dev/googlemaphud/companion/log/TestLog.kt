@@ -46,7 +46,11 @@ class TestLog private constructor(private val writer: FileWriter) : RecordSink {
     }
 
     companion object {
-        val FORBIDDEN = setOf("lat", "lon", "lng", "latitude", "longitude", "altitude", "bearing", "address")
+        /** Positions (Phase 1) and notification text (Phase 2 FR-015, FR-019) are refused. */
+        val FORBIDDEN = setOf(
+            "lat", "lon", "lng", "latitude", "longitude", "altitude", "bearing", "address",
+            "title", "text", "subtext", "road", "destination", "email",
+        )
 
         fun open(dir: File, sessionId: String): TestLog {
             dir.mkdirs()

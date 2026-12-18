@@ -108,6 +108,36 @@ class HudMessagesTest {
         assertEquals(240L, o.getLong("fixAgeMs"))
     }
 
+    @Test fun encodesPhase2FieldsWhenSet() {
+        val o = JSONObject(
+            HudMessages.encode(
+                StateMessage(
+                    seq = 9, sessionId = "s", value = 37, unit = SpeedUnit.MPH, simulated = false,
+                    testMode = false, phonePct = 81, glassesPct = null, sentMonoMs = 1.0, fixAgeMs = 200,
+                    view = "navigation", time = "2:05 PM", heading = "NE",
+                    nav = FormattedNav(next = "0.3 mi", action = "turn-right", exit = null, left = "6.3 mi", eta = "2:31 PM"),
+                ),
+            ),
+        )
+        assertEquals("navigation", o.getString("view"))
+        assertEquals("2:05 PM", o.getString("time"))
+        assertEquals("NE", o.getString("heading"))
+        val nav = o.getJSONObject("nav")
+        assertEquals("0.3 mi", nav.getString("next"))
+        assertEquals("turn-right", nav.getString("action"))
+        assertTrue(nav.has("exit") && nav.isNull("exit"))
+        assertEquals("6.3 mi", nav.getString("left"))
+        assertEquals("2:31 PM", nav.getString("eta"))
+    }
+
+    @Test fun phase2DefaultsAreBasicWithNullHeadingAndNav() {
+        val o = JSONObject(HudMessages.encode(StateMessage(1, "s", null, SpeedUnit.KMH, false, false, null, null, 1.0, null)))
+        assertEquals("basic", o.getString("view"))
+        assertTrue(o.isNull("heading"))
+        assertTrue(o.isNull("nav"))
+        assertTrue(o.isNull("time"))
+    }
+
     @Test fun encodesSessionEnded() {
         val o = JSONObject(HudMessages.encodeSessionEnded("hud-menu"))
         assertEquals("session", o.getString("t"))

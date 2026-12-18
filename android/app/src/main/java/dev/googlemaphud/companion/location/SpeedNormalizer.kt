@@ -21,6 +21,8 @@ data class LocationFix(
     val simulated: Boolean,
     /** data-model.md LocationFix.provider */
     val provider: String,
+    /** Phase 2 direction of travel (research R5); null when the fix has no bearing. Never logged. */
+    val bearingDeg: Double? = null,
 )
 
 /** Outcome of the validity check, with the log reason code (data-model.md LocationFix validity table). */

@@ -1,21 +1,25 @@
 <!--
 Sync Impact Report
 ==================
-Version change: 1.0.0 → 1.1.0
-Bump rationale: MINOR. Materially expanded guidance: recovery after a glasses disconnection may
-rely on the driver reopening the HUD where the platform offers no supported automatic restart.
-No principle removed or redefined.
+Version change: 1.1.0 → 2.0.0
+Bump rationale: MAJOR. Redefines when the display modes apply (Articles I and V): Cruising Mode
+starts when the HUD is opened, and Standby follows when the HUD has been absent for a grace period,
+instead of both following the foreground map application.
 
 Modified sections:
-- V. §5.3 Expected Runtime Behavior: "Glasses reconnected" row
-- IV. §4.4 RayNeo HUD Application: recovery responsibility
-- VI. §6.3 Fault Tolerance: meaning of graceful handling for glasses disconnection
-- Governance: Amendment History subsection added
+- I. §1.2 Cruising Mode: trigger is the HUD being open; additional information lists current time
+  and phone/glasses battery
+- I. §1.3 Standby Mode: entered after the HUD is closed or disconnected beyond a grace period
+- III. §3.2 Data Source Mapping: foreground map application marked optional
+- V. §5.1 State Machine, §5.2 State Transition Rules, §5.3 Expected Runtime Behavior
+- VII. §7.2 Phase 2 bullets
+- MVP Acceptance Criteria: first and fifth criteria
+- Governance → Amendment History: 2.0.0 entry
 
-Added sections: Governance → Amendment History. Removed sections: none.
+Added sections: none. Removed sections: none.
 
-Approval: project owner, 2026-12-17, via the deviation procedure (Phase 0 feasibility report,
-Constitution conflicts item 1).
+Approval: project owner, 2026-12-17, via the deviation procedure (Phase 2 spec,
+specs/003-app-state-machine/spec.md → Constitution Impact).
 
 Templates reviewed (read the constitution at runtime; no edits needed):
 - .specify/templates/plan-template.md ✅ compatible
@@ -23,8 +27,9 @@ Templates reviewed (read the constitution at runtime; no edits needed):
 - .specify/templates/tasks-template.md ✅ compatible
 
 Follow-up TODOs:
-- Status remains "Draft" (carried over from 1.0.0) until the owner approves the constitution
-  as a whole.
+- Status remains "Draft" until the owner approves the constitution as a whole.
+- Phase 1 spec (specs/002-gps-speedometer) predates 2.0.0; its "opening the HUD starts a session"
+  behaviour already matches the new Cruising trigger.
 -->
 
 # Universal Driving HUD for RayNeo iO Constitution
@@ -68,24 +73,25 @@ through the route.
 
 #### 1.2 Cruising Mode
 
-When a supported map application is open without active navigation, the HUD SHALL continuously
-display the current GPS-derived speed.
+When the HUD is open without active navigation, the HUD SHALL continuously display the current
+GPS-derived speed.
 
 Additional information MAY include:
 
 - Current heading.
+- Current time.
+- Phone and glasses battery level.
 - Current road name.
 - Road speed limit.
 - Overspeed warning.
-- Current time.
 - Elevation.
 
 Cruising Mode SHALL NOT require an active route, a destination, or a navigation session.
 
 #### 1.3 Standby Mode
 
-When no supported map application is actively being used and no navigation session is active,
-the system SHALL enter Standby Mode.
+When the HUD has been closed or disconnected for longer than a short grace period and the driver
+has not turned the display on by hand, the system SHALL enter Standby Mode.
 
 In Standby Mode, the system SHALL:
 
@@ -165,7 +171,7 @@ services.
 | Current speed | Android Location API |
 | Current heading | Android Location API |
 | Current elevation | Android Location API |
-| Foreground map application | Android UsageStatsManager |
+| Foreground map application (optional; not needed for the operating modes) | Android UsageStatsManager |
 | Navigation session status | NotificationListenerService |
 | Next maneuver distance | Navigation notification |
 | Upcoming maneuver | Navigation notification and icon parsing |
@@ -316,20 +322,20 @@ dependencies.
 
 The system SHALL implement an explicit state machine with three primary operating states:
 
-- **IDLE:** No active driving HUD session.
-- **CRUISING:** A supported map application is being used without active navigation.
-- **NAVIGATING:** An active navigation session has been detected.
+- **IDLE:** The HUD is not in use (closed, or disconnected beyond the grace period).
+- **CRUISING:** The HUD is open without active navigation.
+- **NAVIGATING:** An active navigation session has been detected and the HUD is open.
 
 #### 5.2 State Transition Rules
 
 | Current State | Trigger | Next State |
 |---|---|---|
-| IDLE | Supported map application opened | CRUISING |
-| IDLE | Active navigation detected | NAVIGATING |
+| IDLE | HUD opened (or display turned on by hand) | CRUISING, or NAVIGATING if navigation is active |
+| IDLE | Navigation started while the HUD is closed | IDLE (navigation is tracked; no location updates) |
 | CRUISING | Navigation started | NAVIGATING |
-| CRUISING | Map application no longer in use | IDLE |
-| NAVIGATING | Navigation ended and map remains in use | CRUISING |
-| NAVIGATING | Navigation ended and map is no longer in use | IDLE |
+| CRUISING | HUD absent for longer than the grace period | IDLE |
+| NAVIGATING | Navigation ended | CRUISING |
+| NAVIGATING | HUD absent for longer than the grace period | IDLE (navigation still tracked) |
 
 An active navigation session SHALL take precedence over foreground application status.
 
@@ -337,9 +343,9 @@ An active navigation session SHALL take precedence over foreground application s
 
 | Scenario | Expected Behavior |
 |---|---|
-| Map opened without a destination | Display current speed |
+| HUD opened without navigation | Display speed and basic information |
 | Navigation started | Display speed and navigation information |
-| Destination reached | Return to Cruising Mode if the map remains in use |
+| Destination reached | Return to Cruising Mode |
 | Another application opened during navigation | Maintain Navigation Mode |
 | Phone screen locked during navigation | Maintain Navigation Mode |
 | Phone screen locked during cruising | Preserve the established driving session where supported |
@@ -348,7 +354,7 @@ An active navigation session SHALL take precedence over foreground application s
 | Navigation information expired | Hide outdated navigation instructions |
 | Glasses disconnected | Suspend HUD transmission |
 | Glasses reconnected | Restore the current valid operating state automatically where the platform allows; otherwise alert the driver on the phone that the HUD needs reopening, to be done only when the vehicle is stopped |
-| Map closed without active navigation | Return to Standby Mode |
+| HUD closed beyond the grace period | Return to Standby Mode |
 
 #### 5.4 Background Operation
 
@@ -486,9 +492,9 @@ components.
 
 **Phase 2 — Application Detection and State Management**
 
-- Detect supported map application usage.
+- Detect HUD use and navigation sessions.
 - Implement the operating state machine.
-- Automatically activate Cruising Mode.
+- Automatically activate Cruising Mode when the HUD is opened.
 - Implement Standby Mode and resource management.
 - Validate automatic mode transitions.
 
@@ -521,11 +527,12 @@ components.
 
 Article VII §7.3. The MVP SHALL be considered complete only when:
 
-- Opening Google Maps without starting navigation automatically enables continuous speed display.
+- Opening the HUD automatically enables continuous speed display, whether or not a map application
+  is open.
 - Starting Google Maps navigation automatically enables Navigation Mode.
 - The HUD displays current speed, distance to the next maneuver, and the upcoming maneuver.
 - Ending navigation returns the HUD to Cruising Mode when appropriate.
-- Closing the map without active navigation returns the system to Standby Mode.
+- Closing the HUD returns the system to Standby Mode after the grace period.
 - Temporary vehicle stops do not terminate the HUD session.
 - Invalid or expired information is not displayed as current information.
 - Core functionality operates without a cloud server or paid navigation API.
@@ -559,6 +566,11 @@ Last Amended date.
   project owner on 2026-12-17. Source: Phase 0 feasibility report, Constitution conflicts item 1
   (RayNeo AI 1.1.2 ends the rapp on a Bluetooth drop and nothing documented restarts it;
   run 20261217-0128-P3-link).
+- **2.0.0 (2026-12-17)**: Display modes follow the HUD, not the foreground map application:
+  Cruising Mode when the HUD is open (§1.2, §5.1–§5.3), Standby after the HUD has been absent for a
+  grace period (§1.3), §7.2 Phase 2 and the MVP criteria updated, the foreground-app data source
+  made optional (§3.2). Approved by the project owner on 2026-12-17. Source: Phase 2 spec,
+  Constitution Impact (owner requirement that speed appear as soon as the HUD is opened).
 
 ### Versioning Policy
 
@@ -581,4 +593,4 @@ functionality.
 
 Simplicity, reliability, safety, and maintainability SHALL take precedence over feature quantity.
 
-**Version**: 1.1.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-17 | **Status**: Draft
+**Version**: 2.0.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-17 | **Status**: Draft
