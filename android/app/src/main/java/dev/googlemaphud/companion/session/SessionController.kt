@@ -201,6 +201,12 @@ class SessionController(
 
     fun recordExtra(rec: String, fields: Map<String, Any?>) = records.record(rec, clock.monoMs(), fields)
 
+    /**
+     * When the newest accepted fix turns stale (3 s old), so the service can check at that exact
+     * moment instead of up to one tick later (spec SC-003). Null when speed is already unavailable.
+     */
+    fun expiryDueAtMono(): Long? = lastState?.newestFixMonoMs?.let { it + SpeedNormalizer.EXPIRY_MS + 1 }
+
     /** Called every 250 ms by the service: expiry, held changes and heartbeats. */
     fun tick() {
         handle(link.tick(clock.monoMs(), running))

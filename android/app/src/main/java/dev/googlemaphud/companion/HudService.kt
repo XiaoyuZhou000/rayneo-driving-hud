@@ -81,7 +81,10 @@ class HudService : Service() {
         locationSource = LocationSource(
             context = this,
             clock = clock,
-            onFix = { controller.onFix(it) },
+            onFix = {
+                controller.onFix(it)
+                scheduleExpiryCheck()
+            },
             onGnss = { used, visible -> controller.recordGnss(used, visible) },
             onAvailability = { available, reason -> onLocationAvailability(available, reason) },
         )
@@ -140,6 +143,15 @@ class HudService : Service() {
         }
     }
 
+    private val expiryCheck = Runnable { controller.tick() }
+
+    /** Re-checks speed the moment the newest fix turns 3 s old, so "--" is never late (SC-003). */
+    private fun scheduleExpiryCheck() {
+        val due = controller.expiryDueAtMono() ?: return
+        main.removeCallbacks(expiryCheck)
+        main.postDelayed(expiryCheck, (due - clock.monoMs()).coerceAtLeast(0))
+    }
+
     /** Logs when the companion comes to or leaves the front; no other app is named (privacy). */
     private fun recordForeground() {
         val front = appInFront
@@ -170,6 +182,7 @@ class HudService : Service() {
 
     override fun onDestroy() {
         main.removeCallbacks(ticker)
+        main.removeCallbacks(expiryCheck)
         if (controller.running) controller.endFromPhone()
         locationSource.stop()
         battery.stop()

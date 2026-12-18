@@ -30,6 +30,15 @@ not started.
 | US1 s6 default unit | b2–b7 | HUD shows `mph` on a fresh install | — | met | |
 | US1 s8 indoors, no satellites | 20261217-192410 | 20 of 20 fixes rejected `noSatellites` (0 used in fix); HUD showed `--`, never `0` | 20 | met | Matches the Phase 0 QUICKGPS finding (C07) |
 | Link delivery (bench) | 20261217-192410 | 192 states, 192 acks, longest gap between states 1.03 s, ack round trip 5–18 ms | 192 | — | Supports SC-002; the delay criterion needs moving fixes (V4) |
+| V1 s3 / US1 s7 unit from the phone app | 20261217-193519, -193539 | km/h reached the HUD 0.5 s after the change (acked visible, round trip 4 ms); a new session kept km/h; owner confirmed `km/h` on the HUD | 2 | met | Changed through the app's unit path (adb `unit`, same service action as the app) |
+| SC-010 phone battery marker | 20261217-193539 | HUD sent 60%, phone reported 60% (`dumpsys battery`); owner confirmed the phone icon with 60% | 1 | met (start) | Second comparison after 30 min still due |
+| V1 s5 SIM marker, simulated drive | 20261217-193539 | Mock fixes (route 1, 40 km/h) all accepted; HUD showed `40 km/h` and `SIM TEST` (owner confirmed); fix-to-send about 10 ms; SIM cleared when the drive stopped | 54 | met | Mock-location permission granted over adb for the debug build only |
+| SC-003 "--" after the last fix | 20261217-193539, then fixed build | 3213 ms on the first try (expiry checked only every 250 ms); after scheduling a check at the moment the newest fix turns 3 s old: 3003 ms | 2 | met (after fix) | Re-check outdoors in V2 step 2 |
+| V2 s3 companion force-stopped (US2 s4, US3 s4, Edge Cases) | 20261217-194016 → -194454 | HUD showing 40 km/h (simulated) went to `--` at once when the companion was force-stopped, then "Open the phone app" after about 5 s; after a restart 13 s later it reconnected by itself and its hello started a new session (`startedBy: hud`) | 1 | met | Owner watched the HUD on the rerun. The force-stop left the debug simulated GPS registered until it was removed (about 40 s); debug tool only |
+| H2 exit signal (research R3) | 20261217-194454, HUD b8 | `.onDispose()` sent nothing on a dev-tool restart, on closing the HUD with ✕ in the RayNeo AI app, or on a Bluetooth drop | 4 | resolved: known limitation | Closing the HUD on purpose looks like a drop: the session keeps running and the alert fires; end the session from the phone. `DISPOSE_ENDS_SESSION` stays true (harmless, never triggered) in case a later Host delivers it |
+| SC-008 / FR-017 disconnection alert | 20261217-194454 | Alert after the drop: ✕ close 5.1 s after the close; Bluetooth off cycle 1: 5.5 s after the last ack (about 6 s after Bluetooth off); cycle 2: 6.1 s. Owner felt one sound and vibration each time; session and GPS kept running | 3 | met | Limit 10 s |
+| SC-008 / FR-018 recovery after reopening | 20261217-194454 | After reopening the HUD by hand: first state 3 ms after its hello, first visible update 1.3 s, alert cleared at the hello, same session | 1 | met | Further reopen checks skipped by owner decision (2026-12-17): reopening is manual by design (constitution 1.1.0 §5.3) |
+| V7 / FR-019 release build | 20261217-194454 | Release-signed HUD `dev.googlemaphud.rayneoio.release` 0.2.0+2, imported via DevTool → 导入 RPK and opened from 进入 Park, connected to the companion: 22 states, 22 acks (21 visible) | 22 | met (link) | The first import was refused because the Phase 0 release build had the same version (0.1.0+1); the HUD version is now 0.2.0+2. Bump it for every release import |
 | FR-016 background on HarmonyOS | 20261217-191739, -192410 | Without location permission and launch settings, HarmonyOS **froze** the companion (system log `SWAP_Scene ... FREEZE`) and updates stopped. With location "all the time" and the three launch settings: no freeze over 193 s in a session and 150 s in waiting mode | — | met with settings | The app already names these settings (MainActivity); the quickstart first-run steps must be followed |
 
 ## Findings during the bench session
@@ -46,14 +55,15 @@ not started.
 5. **HarmonyOS freezer.** See FR-016 above. Phase 0 (C08) had shown the probe surviving a locked
    phone, but only while it was actively using GPS; an app with no active location work is frozen
    despite its foreground service.
+6. **Late "--".** Expiry was only checked on the 250 ms tick, so "--" could arrive up to 3.25 s
+   after the last fix. The service now schedules a check for the exact moment the newest fix turns
+   3 s old.
 
 ## Still to run
 
-- V1 steps 3–5 (unit change from the phone app, SC-010 battery comparison, SIM marker with a
-  simulated drive).
-- V2 steps 2–3 (GPS blocked outdoors, companion force-stopped).
-- H2 and V6 (disconnection alert), after T041.
+- SC-010 second battery comparison after 30 minutes; SC-009 start time with a stopwatch.
+- V2 step 2 (GPS blocked outdoors).
+
 - V3 outdoors on foot or bicycle (SC-004, SC-006, closes C07).
 - V4 passenger drive with a separate driver (SC-001, SC-002, SC-002a, SC-011).
 - V5 60-minute run off the charger (SC-005, SC-007, closes C11).
-- V7 release build.

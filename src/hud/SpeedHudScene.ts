@@ -71,6 +71,9 @@ export class SpeedHudScene extends UIScene {
         // Message line ("Open the phone app", "Session ended — start on the phone").
         Text({ str: this.message, align: 'center' }).style({ width: 508, height: 30, fontSize: 20, textColor: GREEN }),
       ]).style({ width: 540, height: 220, padding: { left: 16, right: 16, top: 6, bottom: 6 }, background: BLACK })
+      // Best-effort exit signal (research R3, tasks T041): the phone ends the session on it only
+      // if hardware check H2 shows it isn't also sent on a Bluetooth drop.
+      .onDispose(() => { this.link?.sendCmd({ action: 'end', reason: 'dispose' }) })
   }
 
   // ---- render ----

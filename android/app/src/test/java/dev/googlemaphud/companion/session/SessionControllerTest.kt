@@ -259,6 +259,21 @@ class SessionControllerTest {
         assertEquals(listOf(true, false), alerts)
     }
 
+    @Test fun expiryCheckAtTheDueTimeSendsUnavailableWithinThreeSeconds() {
+        val c = controller()
+        c.onHudMessage(hello(), clock.mono)
+        clock.advance(600)
+        val fixAt = clock.mono
+        c.onFix(goodFix(10.0))
+        val due = c.expiryDueAtMono()!!
+        assertEquals(fixAt + 3001, due)
+        clock.mono = due
+        c.tick()
+        val last = hud.last()
+        assertTrue("unavailable at the due time", last.getJSONObject("speed").isNull("value"))
+        assertNull(c.expiryDueAtMono())
+    }
+
     @Test fun startCommandStartsWhenWaiting() {
         val c = controller()
         c.onHudMessage(Incoming.Cmd(Command.Start), clock.mono)

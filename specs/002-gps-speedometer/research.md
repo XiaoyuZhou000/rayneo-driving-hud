@@ -74,6 +74,9 @@ SDK documentation (`@rayneo/rapp-pack` 1.0.0, `api/API_REFERENCE.md`, `docs/zh/d
   - Phase 0 showed that a Bluetooth drop ends the rapp with no prompt. Whether `.onDispose()`
     runs then, or when the driver exits through the Host, is unknown.
   - The spec says that when the phone can't tell, the session keeps running.
+- **Result of H2 (2026-12-17)**: `.onDispose()` never delivered `cmd end` (✕ close in the
+  RayNeo AI app, dev-tool restart, Bluetooth drop). Closing the HUD on purpose therefore gives the
+  disconnection alert and the session must be ended from the phone (known limitation).
 - **To verify** (hardware check H2): whether `.onDispose()` delivers `cmd end` when the driver
   exits through the Host, and whether it stays silent on a Bluetooth drop.
   - If it fires in both cases, drop the `dispose` path: a Bluetooth drop must not end the session.
