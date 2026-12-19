@@ -165,7 +165,11 @@ done; pull request merged into `main`.
 
 Owner's step 2. Starts with a feasibility spike, because its results decide the release scope.
 
-1. **Spike (bench, then outdoors)** on a small test rapp:
+1. **Spike (bench, then outdoors)** on a small test rapp. *Indoor part done 2026-12-18
+   (`spikes/park-location/REPORT.md`): location reaches the rapp at 1 fix/s, keeps running with
+   the phone locked, reports `LOCATION_UNAVAILABLE` and recovers when location is switched off and
+   on; but 0 of 574 fixes carried a speed, even at 5 m accuracy. F1 needs an outdoor run while
+   moving; if speed stays absent, Park-only cannot show speed and release 1 needs HUD Companion.*
    - F1: `location.phone.watchPosition` fills `speedMetersPerSecond`? Rate, accuracy, lag against
      the companion side by side (same drive, both logged).
    - F2: fixes keep arriving with the phone screen off and the Host in the background for ≥ 10 min.

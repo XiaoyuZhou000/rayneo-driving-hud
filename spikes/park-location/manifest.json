@@ -1,0 +1,13 @@
+{
+  "package": "dev.googlemaphud.spike.location",
+  "version": "0.1.0+1",
+  "name": "@string/app_name",
+  "lang": "system",
+  "icon": "res/app_icon.svg",
+  "permissions": [
+    "location"
+  ],
+  "scenes": {
+    "glasses": "always"
+  }
+}
