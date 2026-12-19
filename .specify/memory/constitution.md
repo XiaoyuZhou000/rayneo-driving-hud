@@ -1,37 +1,3 @@
-<!--
-Sync Impact Report
-==================
-Version change: 1.1.0 → 2.0.0
-Bump rationale: MAJOR. Redefines when the display modes apply (Articles I and V): Cruising Mode
-starts when the HUD is opened, and Standby follows when the HUD has been absent for a grace period,
-instead of both following the foreground map application.
-
-Modified sections:
-- I. §1.2 Cruising Mode: trigger is the HUD being open; additional information lists current time
-  and phone/glasses battery
-- I. §1.3 Standby Mode: entered after the HUD is closed or disconnected beyond a grace period
-- III. §3.2 Data Source Mapping: foreground map application marked optional
-- V. §5.1 State Machine, §5.2 State Transition Rules, §5.3 Expected Runtime Behavior
-- VII. §7.2 Phase 2 bullets
-- MVP Acceptance Criteria: first and fifth criteria
-- Governance → Amendment History: 2.0.0 entry
-
-Added sections: none. Removed sections: none.
-
-Approval: project owner, 2026-12-17, via the deviation procedure (Phase 2 spec,
-specs/003-app-state-machine/spec.md → Constitution Impact).
-
-Templates reviewed (read the constitution at runtime; no edits needed):
-- .specify/templates/plan-template.md ✅ compatible
-- .specify/templates/spec-template.md ✅ compatible
-- .specify/templates/tasks-template.md ✅ compatible
-
-Follow-up TODOs:
-- Status remains "Draft" until the owner approves the constitution as a whole.
-- Phase 1 spec (specs/002-gps-speedometer) predates 2.0.0; its "opening the HUD starts a session"
-  behaviour already matches the new Cruising trigger.
--->
-
 # Universal Driving HUD for RayNeo iO Constitution
 
 ## Project Vision
@@ -80,7 +46,8 @@ Additional information MAY include:
 
 - Current heading.
 - Current time.
-- Phone and glasses battery level.
+- Phone and glasses battery level (phone battery only in the Companion configuration, §4.7;
+  glasses battery only where the platform offers it).
 - Current road name.
 - Road speed limit.
 - Overspeed warning.
@@ -162,17 +129,18 @@ The system SHALL NOT depend on an active navigation session to obtain vehicle sp
 GPS-derived information.
 
 Whenever possible, driving telemetry SHALL be obtained directly from native Android location
-services.
+services (Companion configuration) or from the official RayNeo SDK location API (Park-only
+configuration, §4.1).
 
 #### 3.2 Data Source Mapping
 
 | Data | Preferred Source |
 |---|---|
-| Current speed | Android Location API |
-| Current heading | Android Location API |
-| Current elevation | Android Location API |
+| Current speed | Android Location API (Companion); RayNeo SDK phone location (Park-only) |
+| Current heading | Android Location API (Companion); RayNeo SDK phone location (Park-only) |
+| Current elevation | Android Location API (Companion); RayNeo SDK phone location (Park-only) |
 | Foreground map application (optional; not needed for the operating modes) | Android UsageStatsManager |
-| Navigation session status | NotificationListenerService |
+| Navigation session status | NotificationListenerService (Companion only) |
 | Next maneuver distance | Navigation notification |
 | Upcoming maneuver | Navigation notification and icon parsing |
 | Upcoming road name | Navigation notification |
@@ -185,8 +153,8 @@ Data sources SHALL be validated through empirical testing before being treated a
 
 #### 3.3 Native Android Compatibility
 
-The Android companion application SHALL prioritize native Android APIs over Google Play
-Services-dependent APIs.
+The Android companion application, when used, SHALL prioritize native Android APIs over Google
+Play Services-dependent APIs.
 
 The initial implementation SHOULD use Android LocationManager for location and speed acquisition
 to maximize compatibility with devices that lack native Google Mobile Services, including
@@ -204,6 +172,9 @@ The system SHALL:
 
 A missing speed limit, maneuver, or navigation instruction SHALL NOT be fabricated.
 
+These rules SHALL apply to every location source alike, including the RayNeo SDK location API in
+the Park-only configuration: validity checks, freshness limits, and no inferred speed.
+
 **Rationale**: Speed must keep working when navigation parsing fails, and the target phone may lack
 Google Mobile Services; wrong data on a HUD is worse than no data.
 
@@ -211,20 +182,27 @@ Google Mobile Services; wrong data on a HUD is worse than no data.
 
 #### 4.1 Architectural Overview
 
-The system SHALL adopt a modular architecture consisting of three primary components:
+The system SHALL adopt a modular architecture consisting of up to three components:
 
-1. Android Companion Application.
-2. Local Communication Bridge.
-3. RayNeo HUD Application.
+1. RayNeo HUD Application (required).
+2. Android Companion Application (optional).
+3. Local Communication Bridge (used only with the companion).
 
-The logical data flow SHALL follow:
+The system SHALL support two configurations:
 
-**Android Data Sources → Companion Application → Communication Bridge → RayNeo rapp → RayNeo iO
-HUD**
+- **Park-only**: the RayNeo rapp alone. Logical data flow: **RayNeo SDK phone location → RayNeo
+  rapp → RayNeo iO HUD**. It provides speed and basic information only.
+- **Companion**: the rapp plus the optional Android companion. Logical data flow: **Android Data
+  Sources → Companion Application → Communication Bridge → RayNeo rapp → RayNeo iO HUD**. It adds
+  the native GPS pipeline, phone battery, and navigation from supported map applications.
+
+Navigation from notifications of other applications SHALL be offered only in the Companion
+configuration, because the RayNeo SDK provides no notification access to a rapp.
 
 #### 4.2 Android Companion Application
 
-The companion application SHALL be responsible for:
+The companion application is optional. When it is installed and running, it SHALL be responsible
+for:
 
 - Acquiring GPS and driving telemetry.
 - Monitoring supported map applications.
@@ -264,7 +242,9 @@ The communication protocol SHALL:
 
 #### 4.4 RayNeo HUD Application
 
-The RayNeo application SHALL primarily serve as the presentation layer.
+In the Companion configuration, the RayNeo application SHALL primarily serve as the presentation
+layer. In the Park-only configuration it SHALL also acquire location through the official RayNeo
+SDK and run the speed normalisation, freshness, direction and operating-mode logic itself.
 
 Its responsibilities SHALL include:
 
@@ -279,7 +259,9 @@ Its responsibilities SHALL include:
 
 The application SHOULD be implemented using TypeScript and the official RayNeo rapp SDK.
 
-Business logic SHALL remain within the Android companion application whenever practical.
+In the Companion configuration, business logic SHALL remain within the Android companion
+application whenever practical. Logic needed by both configurations (speed normalisation,
+freshness, direction) SHOULD follow one specification so that both behave the same.
 
 #### 4.5 Architectural Constraints
 
@@ -312,9 +294,23 @@ support future integration with:
 Navigation provider-specific logic SHALL NOT be tightly coupled with HUD rendering or driving
 telemetry acquisition.
 
+#### 4.7 Configuration Selection and Disclosure
+
+- The rapp SHALL use the Companion configuration whenever the companion answers on the local link,
+  and the Park-only configuration otherwise, switching without a restart of the HUD.
+- Data from the two configurations SHALL NOT be mixed silently: the HUD shows one source at a time,
+  and the active configuration SHALL be discoverable by the user (for example in the settings).
+- The HUD, the store listing, and the rapp's phone intro and settings pages SHALL NOT imply that a
+  feature works in a configuration where it does not. The intro and settings pages SHALL explain
+  briefly that Google Maps navigation and phone battery need the optional HUD Companion, and MAY
+  link to where it can be obtained. Such explanations SHALL NOT appear on the glasses while driving.
+- Map services that require a paid or vehicle-specific commercial licence (for example Mapbox for
+  vehicle applications) SHALL NOT be used in the core system (§4.5).
+
 **Rationale**: Keeping logic on the phone and rendering on the glasses isolates the parts most likely
 to change (notification formats, providers, transport) and avoids paid, cloud, or hardware
-dependencies.
+dependencies. A Park-only configuration lets the rapp be useful on its own, while honest
+disclosure keeps users from expecting navigation where the platform cannot provide it.
 
 ### V. Operating Modes and State Management
 
@@ -359,7 +355,9 @@ An active navigation session SHALL take precedence over foreground application s
 #### 5.4 Background Operation
 
 The Android companion application SHOULD use appropriate foreground services to maintain location
-acquisition and navigation monitoring when required.
+acquisition and navigation monitoring when required. In the Park-only configuration, location is
+available only while the rapp runs; its behaviour with the phone locked SHALL be validated before
+it is relied on (§7.1).
 
 Background operation SHALL comply with Android permission requirements and operating system
 restrictions.
@@ -422,9 +420,10 @@ The system SHALL gracefully handle:
 A failure in navigation data acquisition SHALL NOT unnecessarily interrupt valid speed display.
 
 Where the platform ends the RayNeo application on glasses disconnection and offers no supported
-way to restart it, graceful handling SHALL mean that the companion application keeps the current
-operating state and alerts the driver that the HUD needs reopening, to be done only when the
-vehicle is stopped (§5.3, §6.4).
+way to restart it, graceful handling SHALL mean that the companion application (Companion
+configuration) keeps the current operating state and alerts the driver that the HUD needs
+reopening, to be done only when the vehicle is stopped (§5.3, §6.4). In the Park-only
+configuration the rapp restarts in Cruising Mode when reopened.
 
 #### 6.4 Safety and Visual Distraction
 
@@ -498,45 +497,58 @@ components.
 - Implement Standby Mode and resource management.
 - Validate automatic mode transitions.
 
-**Phase 3 — Navigation Integration**
+The former Phase 3 (Navigation Integration) was delivered within Phase 2, together with distance
+left, ETA and highway exit number from the former Phase 5 (amendment 3.0.0).
 
-- Implement Google Maps notification monitoring.
-- Parse navigation maneuvers and distances.
-- Normalize navigation data.
-- Implement Navigation Mode.
-- Integrate navigation information with existing speed telemetry.
+**Phase 2 close-out — Road Validation**
 
-**Phase 4 — Reliability and Optimization**
+- Validate speed, turns, arrival, direction, daylight readability, a 30-minute stop, screen-off
+  use, and recovery after a connection drop on real roads.
+- All driving tests SHALL be performed with a separate driver; the tester is a passenger.
 
-- Implement connection recovery.
-- Implement data freshness validation.
-- Test screen-off and background operation.
-- Optimize communication latency.
-- Optimize battery consumption.
-- Evaluate HUD readability and visual distraction.
+**Phase 3 — Park-only Configuration and the Split**
 
-**Phase 5 — Extended Functionality**
+- Run a feasibility spike on the RayNeo SDK location API (speed present, accuracy, lag, operation
+  with the phone locked, error behaviour) and record a go / no-go decision.
+- Implement the Park-only configuration, configuration selection and disclosure (§4.7), and the
+  rapp's phone intro and settings pages.
+- Validate both configurations independently: startup, permissions, stale data, disconnection,
+  and switching between them.
 
-- Add road speed limits and overspeed warnings.
-- Add remaining travel distance and ETA.
-- Add highway exit information.
-- Evaluate lane guidance.
-- Extend support to additional navigation providers.
+**Phase 4 — First Release**
+
+- Set the release scope from validated results; describe only features that work in the packaged
+  release.
+- Prepare and submit the signed RayNeo Park package with accurate screenshots and privacy
+  information.
+- Publish the HUD Companion on GitHub Releases, built by automated pipelines (beta and stable).
+- Publish the source under the MIT licence after auditing the repository and its history for keys,
+  credentials, personal location data and test logs.
+
+**Phase 5 — Post-launch Iteration**
+
+- Optimize battery consumption, speed latency, maneuver icon coverage and readability based on
+  road tests and user feedback.
+- Evaluate speed limits and overspeed warnings, lane guidance, additional navigation providers,
+  and in-app navigation, each within §4.5.
 
 ## MVP Acceptance Criteria
 
 Article VII §7.3. The MVP SHALL be considered complete only when:
 
 - Opening the HUD automatically enables continuous speed display, whether or not a map application
-  is open.
-- Starting Google Maps navigation automatically enables Navigation Mode.
-- The HUD displays current speed, distance to the next maneuver, and the upcoming maneuver.
+  is open, in every configuration the release offers.
+- With the HUD Companion, starting Google Maps navigation automatically enables Navigation Mode.
+- The HUD displays current speed and, with the HUD Companion, distance to the next maneuver and the
+  upcoming maneuver.
 - Ending navigation returns the HUD to Cruising Mode when appropriate.
 - Closing the HUD returns the system to Standby Mode after the grace period.
 - Temporary vehicle stops do not terminate the HUD session.
 - Invalid or expired information is not displayed as current information.
 - Core functionality operates without a cloud server or paid navigation API.
-- All P0 functionality has been validated on physical RayNeo iO hardware.
+- All P0 functionality has been validated on physical RayNeo iO hardware, in each configuration
+  the release offers.
+- The release describes truthfully which features need the HUD Companion (§4.7).
 
 ## Governance
 
@@ -571,6 +583,13 @@ Last Amended date.
   grace period (§1.3), §7.2 Phase 2 and the MVP criteria updated, the foreground-app data source
   made optional (§3.2). Approved by the project owner on 2026-12-17. Source: Phase 2 spec,
   Constitution Impact (owner requirement that speed appear as soon as the HUD is opened).
+- **3.0.0 (2026-12-18)**: The Android companion becomes optional: two configurations, Park-only
+  (the rapp acquires location through the RayNeo SDK and runs the speed logic) and Companion
+  (§4.1, §4.2, §4.4, new §4.7); data rules apply to every source (§3); configuration-aware
+  background and disconnection rules (§5.4, §6.3); phone battery and navigation only with the
+  companion (§1.2, MVP criteria); §7.2 Phases 3–5 replaced by road validation, the Park-only split,
+  the first release and post-launch iteration. Approved by the project owner on 2026-12-18. Source:
+  owner's release plan, specs/roadmap.md.
 
 ### Versioning Policy
 
@@ -593,4 +612,4 @@ functionality.
 
 Simplicity, reliability, safety, and maintainability SHALL take precedence over feature quantity.
 
-**Version**: 2.0.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-17 | **Status**: Draft
+**Version**: 3.0.0 | **Ratified**: 2026-12-16 | **Last Amended**: 2026-12-18 | **Status**: Draft
